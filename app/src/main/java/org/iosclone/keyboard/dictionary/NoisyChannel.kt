@@ -67,6 +67,19 @@ class NoisyChannel(private val t: Costs = Costs()) {
     }
 
     /**
+     * −ln P(touch | key), up to a constant: the squared distance from the touch to the
+     * key's centre in key widths, scaled by [Costs.touchScale]. Used by predictive key
+     * hitboxes to compare nearby keys for one finger position (same model as autocorrect).
+     */
+    fun touchCost(touch: TouchPoint, key: Char, keys: Map<Char, KeyCenter>?, kw: Float = keyWidth(keys)): Double {
+        if (keys == null || kw <= 0f) return 0.0
+        val k = keys[key] ?: return 9.0 * t.touchScale
+        val dx = (touch.x - k.x) / kw
+        val dy = (touch.y - k.y) / kw
+        return t.touchScale * (dx * dx + dy * dy).toDouble()
+    }
+
+    /**
      * Cost of [typed] given the user meant [intended] (both lowercase). [touches] must
      * match [typed] letter for letter, else the layout is used.
      */

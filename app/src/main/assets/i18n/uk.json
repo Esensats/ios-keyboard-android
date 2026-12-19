@@ -747,5 +747,7 @@
 "Numbers & Symbols on Letters": "Цифри й символи на літерах",
 "One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms": "Одне торкання: утримуйте q–p для 1–0, а інші літери для символів на кшталт @ # & ( ) ! ?, спливні вікна через 200 мс",
 "Numbers and symbols are now on the letter keys": "Цифри й символи тепер на клавішах літер",
-"Popup Delay": "Затримка спливних вікон"
+"Popup Delay": "Затримка спливних вікон",
+"Predictive Key Taps": "Передбачувані натискання клавіш",
+"Use the word you are typing to guess a letter between keys": "Використовуйте слово, яке набираєте, щоб угадати літеру між клавішами"
 }

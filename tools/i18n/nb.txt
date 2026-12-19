@@ -747,3 +747,5 @@ Tall og symboler på bokstaver
 Ett trykk: hold q–p for 1–0 og de andre bokstavene for symboler som @ # & ( ) ! ?, popuper etter 200 ms
 Tall og symboler er nå på bokstavtastene
 Popup-forsinkelse
+Prediktive tastetrykk
+Bruk ordet du skriver, til å gjette en bokstav mellom taster

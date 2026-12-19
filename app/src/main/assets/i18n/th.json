@@ -747,5 +747,7 @@
 "Numbers & Symbols on Letters": "ตัวเลขและสัญลักษณ์บนตัวอักษร",
 "One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms": "แตะครั้งเดียว: แตะค้าง q–p เพื่อ 1–0 และตัวอักษรอื่นเพื่อสัญลักษณ์อย่าง @ # & ( ) ! ? ป๊อปอัปขึ้นใน 200 มิลลิวินาที",
 "Numbers and symbols are now on the letter keys": "ตัวเลขและสัญลักษณ์อยู่บนปุ่มตัวอักษรแล้ว",
-"Popup Delay": "ความหน่วงป๊อปอัป"
+"Popup Delay": "ความหน่วงป๊อปอัป",
+"Predictive Key Taps": "การแตะปุ่มแบบคาดการณ์",
+"Use the word you are typing to guess a letter between keys": "ใช้คำที่คุณกำลังพิมพ์เพื่อเดาตัวอักษรระหว่างปุ่ม"
 }

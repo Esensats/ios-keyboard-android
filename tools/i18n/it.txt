@@ -747,3 +747,5 @@ Numeri e simboli sulle lettere
 Un tocco: tieni premuto q–p per 1–0 e le altre lettere per simboli come @ # & ( ) ! ?, popup dopo 200 ms
 Numeri e simboli ora sono sui tasti delle lettere
 Ritardo dei popup
+Tocchi predittivi sui tasti
+Usa la parola che stai digitando per indovinare una lettera tra i tasti

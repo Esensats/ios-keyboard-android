@@ -747,5 +747,7 @@
 "Numbers & Symbols on Letters": "字母键上的数字和符号",
 "One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms": "一键设置：长按 q–p 输入 1–0，长按其他字母输入 @ # & ( ) ! ? 等符号，200 毫秒弹出",
 "Numbers and symbols are now on the letter keys": "数字和符号已放到字母键上",
-"Popup Delay": "弹出延迟"
+"Popup Delay": "弹出延迟",
+"Predictive Key Taps": "预测式按键触控",
+"Use the word you are typing to guess a letter between keys": "根据正在输入的单词猜测按键之间的字母"
 }

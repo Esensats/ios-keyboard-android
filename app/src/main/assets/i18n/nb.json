@@ -747,5 +747,7 @@
 "Numbers & Symbols on Letters": "Tall og symboler på bokstaver",
 "One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms": "Ett trykk: hold q–p for 1–0 og de andre bokstavene for symboler som @ # & ( ) ! ?, popuper etter 200 ms",
 "Numbers and symbols are now on the letter keys": "Tall og symboler er nå på bokstavtastene",
-"Popup Delay": "Popup-forsinkelse"
+"Popup Delay": "Popup-forsinkelse",
+"Predictive Key Taps": "Prediktive tastetrykk",
+"Use the word you are typing to guess a letter between keys": "Bruk ordet du skriver, til å gjette en bokstav mellom taster"
 }

@@ -747,5 +747,7 @@
 "Numbers & Symbols on Letters": "الأرقام والرموز على الحروف",
 "One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms": "بلمسة واحدة: اضغط مطولًا على q–p لـ 1–0 وعلى الحروف الأخرى لرموز مثل @ # & ( ) ! ?، مع نوافذ منبثقة بعد 200 مللي ثانية",
 "Numbers and symbols are now on the letter keys": "أصبحت الأرقام والرموز على مفاتيح الحروف",
-"Popup Delay": "تأخير النوافذ المنبثقة"
+"Popup Delay": "تأخير النوافذ المنبثقة",
+"Predictive Key Taps": "اللمسات التنبؤية للمفاتيح",
+"Use the word you are typing to guess a letter between keys": "استخدم الكلمة التي تكتبها لتخمين الحرف بين المفتاحين"
 }

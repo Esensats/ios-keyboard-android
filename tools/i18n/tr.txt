@@ -747,3 +747,5 @@ Harflerde sayılar ve semboller
 Tek dokunuş: 1–0 için q–p'yi, @ # & ( ) ! ? gibi semboller için diğer harfleri basılı tutun, açılır pencereler 200 ms'de
 Sayılar ve semboller artık harf tuşlarında
 Açılır pencere gecikmesi
+Tahminli tuş dokunuşları
+Yazdığınız kelimeyi kullanarak tuşlar arasındaki harfi tahmin edin

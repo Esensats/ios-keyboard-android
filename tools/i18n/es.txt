@@ -747,3 +747,5 @@ Números y símbolos en las letras
 Un toque: mantén q–p para 1–0 y las demás letras para símbolos como @ # & ( ) ! ?, ventanas tras 200 ms
 Los números y símbolos ya están en las letras
 Retraso de las ventanas
+Toques predictivos de teclas
+Usa la palabra que escribes para adivinar una letra entre teclas

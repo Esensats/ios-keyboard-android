@@ -73,7 +73,7 @@ class DictionaryEngine(private val context: Context) {
 
     private val lock = Any()
     @Volatile private var data: LangData? = null
-    private var dataLanguage: LanguageLayout? = null
+    @Volatile private var dataLanguage: LanguageLayout? = null
     private val loading = mutableSetOf<LanguageLayout>()
     /** Words learned this session (word → count) on top of the lexicon. */
     private val learned = HashMap<String, Long>()
@@ -480,6 +480,70 @@ class DictionaryEngine(private val context: Context) {
                 inlinePrediction = completionWords.firstOrNull()?.substring(rawInput.length.coerceAtMost(completionWords.first().length))
             )
         }
+    }
+
+    /**
+     * P(next character | prefix, previous words) for predictive key hitboxes. Derived from
+     * weighted word completions of [prefix] and next-word predictions for the sentence
+     * context in the active language. Keys are lowercase letters and values sum to 1.
+     * Empty when the dictionary is not ready or has no prediction (static fallback).
+     *
+     * Cheap and safe to call from the main thread after each character: immutable lexicon
+     * and n-gram data are read without copying, user data is read under its locks.
+     */
+    fun nextCharProbabilities(prefix: String, previousWords: List<String>): Map<Char, Double> {
+        val lower = prefix.lowercase()
+        val d = data
+        if (d == null || dataLanguage != currentLanguage) return emptyMap()
+        val tu = autocorrectTuning
+        val weights = HashMap<String, Double>()
+
+        if (lower.isEmpty()) {
+            // After a space (or at the start): first letter of the predicted next word.
+            val cands = LinkedHashSet<String>()
+            for (ctx in contexts(previousWords).reversed()) cands += d.nextWords.next(ctx, 20)
+            cands += personalNext(previousWords, 20)
+            if (previousWords.isEmpty() && currentLanguage == LanguageLayout.QWERTY) cands += CHAT_STARTS.keys
+            val chatWeight = predictionTuning.chatStartWeight
+            for (w in cands) {
+                if (w.isEmpty() || !w[0].isLetter()) continue
+                var p = contextProb(d, w, previousWords)
+                if (previousWords.isEmpty() && currentLanguage == LanguageLayout.QWERTY) {
+                    val chat = CHAT_STARTS[w]
+                    p = if (chat != null) (1 - chatWeight) * p + chatWeight * chat else (1 - chatWeight) * p
+                }
+                if (p > 0.0) weights[w] = p
+            }
+        } else {
+            // Mid-word: completions of the prefix, weighted by unigram frequency and context.
+            val pool = LinkedHashSet<String>()
+            d.lexicon.completions(lower, limit = 60, maxScan = 8_000).forEach { pool += it.term }
+            for (ctx in contexts(previousWords)) d.nextWords.next(ctx, 20).forEach { if (it.length > lower.length && it.startsWith(lower)) pool += it }
+            personalNext(previousWords, 20).forEach { if (it.length > lower.length && it.startsWith(lower)) pool += it }
+            synchronized(lock) { learned.keys.forEach { if (it.length > lower.length && it.startsWith(lower)) pool += it } }
+            var maxScore = Double.NEGATIVE_INFINITY
+            val scored = ArrayList<Pair<String, Double>>(pool.size)
+            for (w in pool) {
+                if (w.length <= lower.length || !w[lower.length].isLetter()) continue
+                val s = languageScore(d, w, previousWords, tu)
+                if (s > maxScore) maxScore = s
+                scored += w to s
+            }
+            if (scored.isEmpty() || maxScore == Double.NEGATIVE_INFINITY) return emptyMap()
+            for ((w, s) in scored) weights[w] = kotlin.math.exp(s - maxScore)
+        }
+
+        val chars = HashMap<Char, Double>()
+        var total = 0.0
+        for ((w, weight) in weights) {
+            if (weight <= 0.0 || w.length <= lower.length) continue
+            val c = w[lower.length].lowercaseChar()
+            if (!c.isLetter()) continue
+            chars[c] = (chars[c] ?: 0.0) + weight
+            total += weight
+        }
+        if (total <= 0.0) return emptyMap()
+        return chars.mapValues { it.value / total }
     }
 
     /** Autocorrect weights (log-probabilities in nats); tuned with AutocorrectReport. */

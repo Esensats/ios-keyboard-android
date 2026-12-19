@@ -747,5 +747,7 @@
 "Numbers & Symbols on Letters": "文字キーに数字と記号",
 "One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms": "ワンタップ：q–p 長押しで 1–0、ほかの文字で @ # & ( ) ! ? などの記号。ポップアップは 200 ms",
 "Numbers and symbols are now on the letter keys": "数字と記号が文字キーに入りました",
-"Popup Delay": "ポップアップの遅延"
+"Popup Delay": "ポップアップの遅延",
+"Predictive Key Taps": "予測キータップ",
+"Use the word you are typing to guess a letter between keys": "入力中の単語から、キーの間で押された文字を推測します"
 }

@@ -747,3 +747,5 @@ Cijfers en symbolen op letters
 Eén tik: houd q–p vast voor 1–0 en de andere letters voor symbolen zoals @ # & ( ) ! ?, pop-ups na 200 ms
 Cijfers en symbolen staan nu op de lettertoetsen
 Pop-upvertraging
+Voorspellende toetsaanslagen
+Gebruik het woord dat je typt om een letter tussen toetsen te raden

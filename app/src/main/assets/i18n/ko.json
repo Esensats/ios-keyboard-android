@@ -747,5 +747,7 @@
 "Numbers & Symbols on Letters": "글자 키에 숫자와 기호",
 "One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms": "한 번 탭: q–p를 길게 눌러 1–0, 다른 글자로 @ # & ( ) ! ? 같은 기호, 팝업은 200ms 후",
 "Numbers and symbols are now on the letter keys": "이제 글자 키에 숫자와 기호가 있습니다",
-"Popup Delay": "팝업 지연"
+"Popup Delay": "팝업 지연",
+"Predictive Key Taps": "예측 키 탭",
+"Use the word you are typing to guess a letter between keys": "입력 중인 단어로 키 사이에서 누른 글자를 추측합니다"
 }

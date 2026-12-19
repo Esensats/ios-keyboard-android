@@ -747,3 +747,5 @@ Chiffres et symboles sur les lettres
 Une touche : maintenez q–p pour 1–0 et les autres lettres pour des symboles comme @ # & ( ) ! ?, bulles après 200 ms
 Les chiffres et symboles sont maintenant sur les lettres
 Délai des bulles
+Touches prédictives
+Utilise le mot en cours de saisie pour deviner une lettre entre deux touches

@@ -46,6 +46,9 @@ interface KeyboardActionListener {
 
     /** Space-bar trackpad started or ended. */
     fun onTrackpadStateChanged(active: Boolean) {}
+
+    /** Cached P(next letter | current prefix and context) for predictive key hitboxes, or null for static geometry. */
+    fun getPredictiveCharProbabilities(): Map<Char, Double>? = null
     /** Trackpad on and a second finger down (iOS): moving now selects text. */
     fun onTrackpadSelecting(active: Boolean) {}
 }

@@ -109,6 +109,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     private val wordBuffer = StringBuilder()
     private val currentWordTouches = mutableListOf<org.iosclone.keyboard.dictionary.TouchPoint>()
+    /** Cached P(next letter | current prefix and sentence context) for predictive key hitboxes. */
+    @Volatile private var predictiveCharProbabilities: Map<Char, Double> = emptyMap()
     private var lastShiftPressTime = 0L
     private var lastSpacePressTime = 0L
     private var returnActionId = EditorInfo.IME_ACTION_NONE
@@ -186,7 +188,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         // A language that just finished loading (e.g. right after its download): the bar was
         // empty while it loaded, so show its predictions now if nothing is being typed.
         dictionaryEngine.onLanguageLoaded = { lang ->
-            mainHandler.post { if (lang == currentLanguage && wordBuffer.isEmpty()) updateNextWordPredictions() }
+            mainHandler.post {
+                if (lang == currentLanguage) {
+                    if (wordBuffer.isEmpty()) updateNextWordPredictions()
+                    else updatePredictiveCharProbabilities()
+                }
+            }
         }
         clipboardHelper = ClipboardManagerHelper(this)
         voiceDictationEngine = VoiceDictationEngine(this)
@@ -738,6 +745,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         super.onStartInput(attribute, restarting)
         wordBuffer.clear()
         currentWordTouches.clear()
+        predictiveCharProbabilities = emptyMap()
         suggestionStripView?.clearSuggestions()
     }
 
@@ -1802,6 +1810,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         dictionaryEngine.setLanguage(currentLanguage)
         updateSecondaryLanguages()
         updateKeyboardLayout()
+        updatePredictiveCharProbabilities()
     }
 
     override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
@@ -2143,12 +2152,15 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 centerCandidate = alts.getOrNull(0) ?: "", leftCandidate = top, rightCandidate = alts.getOrNull(1) ?: "",
                 isExactMatch = true, rawTypedWord = ""
             ))
+            updatePredictiveCharProbabilities()
         } else {
             updateNextWordPredictions()
         }
     }
 
     override fun getGlideDecoder() = dictionaryEngine.glideDecoder()
+
+    override fun getPredictiveCharProbabilities(): Map<Char, Double> = predictiveCharProbabilities
 
     override fun getGlideContext(): ((String) -> Long)? {
         val textBefore = currentInputConnection?.getTextBeforeCursor(100, 0)?.toString() ?: return null
@@ -2331,7 +2343,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             updateNextWordPredictions()
             return
         }
-        val ic = currentInputConnection ?: return
+        val ic = currentInputConnection
+        if (ic == null) { predictiveCharProbabilities = emptyMap(); return }
         val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
         val previousWords = extractPreviousWords(textBefore)
         val keyMatrix = wordKeyMatrix()
@@ -2343,18 +2356,22 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             keyMatrix = keyMatrix
         )
         suggestionStripView?.setSuggestions(result)
+        updatePredictiveCharProbabilities()
     }
 
     private fun updateNextWordPredictions() {
         if (!preferences.predictiveTextEnabled) {
             suggestionStripView?.clearSuggestions()
+            updatePredictiveCharProbabilities()
             return
         }
-        val ic = currentInputConnection ?: return
+        val ic = currentInputConnection
+        if (ic == null) { predictiveCharProbabilities = emptyMap(); return }
         val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
         // Mid-word (cursor right after letters) there is nothing to predict yet.
         if (textBefore.isNotEmpty() && (textBefore.last().isLetterOrDigit())) {
             suggestionStripView?.clearSuggestions()
+            updatePredictiveCharProbabilities()
             return
         }
         val previousWords = extractPreviousWords(textBefore)
@@ -2364,6 +2381,28 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             autocorrectEnabled = preferences.autocorrectEnabled
         )
         suggestionStripView?.setSuggestions(nextResult)
+        updatePredictiveCharProbabilities()
+    }
+
+    /**
+     * Caches next-letter probabilities for the current prefix and sentence context after each
+     * character. Touch handling only reads this map, so no dictionary lookup runs on touch.
+     */
+    private fun updatePredictiveCharProbabilities() {
+        if (!preferences.predictiveHitboxesEnabled || !preferences.predictiveTextEnabled || composerLanguage()) {
+            predictiveCharProbabilities = emptyMap()
+            return
+        }
+        val ic = currentInputConnection
+        if (ic == null) { predictiveCharProbabilities = emptyMap(); return }
+        val textBefore = try { ic.getTextBeforeCursor(100, 0)?.toString() ?: "" } catch (_: Exception) { "" }
+        // Cursor inside a word we did not type (e.g. keyboard just opened mid-word): static fallback.
+        if (wordBuffer.isEmpty() && textBefore.isNotEmpty() && (textBefore.last().isLetterOrDigit() || textBefore.last() == '\'')) {
+            predictiveCharProbabilities = emptyMap()
+            return
+        }
+        val previousWords = extractPreviousWords(textBefore)
+        predictiveCharProbabilities = dictionaryEngine.nextCharProbabilities(wordBuffer.toString(), previousWords)
     }
 
     /**

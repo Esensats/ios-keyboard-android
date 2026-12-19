@@ -747,3 +747,5 @@ Zahlen & Symbole auf Buchstaben
 Ein Tipp: halte q–p für 1–0 und die anderen Buchstaben für Symbole wie @ # & ( ) ! ?, Popups nach 200 ms
 Zahlen und Symbole sind jetzt auf den Buchstabentasten
 Popup-Verzögerung
+Vorausschauende Tastenberührungen
+Nutze das Wort, das du tippst, um den Buchstaben zwischen zwei Tasten zu erraten
