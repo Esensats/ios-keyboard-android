@@ -799,3 +799,7 @@ Fouttype: {0}
 Bericht van provider: {0}
 Request-ID: {0}
 De AI-dienst verwees naar een ander adres. Zet het uiteindelijke adres in Toetsenbordinstellingen › AI-dienst.
+Kazachse indeling
+Kazachse letters op een eigen bovenste rij of door de Russische toetsen ingedrukt te houden
+Compact
+Eigen rij

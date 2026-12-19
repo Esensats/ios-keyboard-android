@@ -127,6 +127,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     val appearanceStore = remember { org.iosclone.keyboard.theme.AppearanceStore(context) }
     var appearance by remember { mutableStateOf(appearanceStore.load()) }
     var showLanguagePicker by remember { mutableStateOf(false) }
+    var kazakhVariant by remember { mutableStateOf(prefs.kazakhLayoutVariant) }
     val replacements = remember { org.iosclone.keyboard.dictionary.TextReplacementManager(context) }
     val restoreLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
@@ -1264,6 +1265,26 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     onClick = { showLanguagePicker = true },
                     showDivider = true
                 )
+                if (LanguageLayout.KAZAKH in enabledLanguages) {
+                    IOSSettingsActionRow(
+                        title = "Kazakh Layout",
+                        subtitle = "Kazakh letters on their own top row, or on hold popups of the Russian keys",
+                        trailingText = if (kazakhVariant == org.iosclone.keyboard.layout.LayoutVariant.COMPACT) "Compact" else "Dedicated Row",
+                        onClick = {
+                            sheetSpec = IOSActionSheetSpec(
+                                title = "Kazakh Layout",
+                                options = listOf("Dedicated Row", "Compact"),
+                                selectedIndex = if (kazakhVariant == org.iosclone.keyboard.layout.LayoutVariant.COMPACT) 1 else 0
+                            ) { which ->
+                                val picked = if (which == 1) org.iosclone.keyboard.layout.LayoutVariant.COMPACT
+                                    else org.iosclone.keyboard.layout.LayoutVariant.DEDICATED_ROW
+                                prefs.kazakhLayoutVariant = picked
+                                kazakhVariant = picked
+                            }
+                        },
+                        showDivider = true
+                    )
+                }
                 IOSSettingsActionRow(
                     title = "Layout Editor",
                     subtitle = "Drag keys to rearrange them, or pick Colemak, Dvorak and more",

@@ -28,7 +28,7 @@ Run one class or one test:
 | Typing with real taps: letters, shift, delete, space, return, numbers | `RealTapTypingTest`, `EndToEndTypingTest`, `RealUseTest`, `KeyboardInteractionTest` |
 | Every Settings toggle changes the keyboard right away | `EveryToggleTest`, `ServiceSettingsTest`, `CustomisationTest` |
 | Autocorrect, predictions and grammar | `AutocorrectAccuracyTest`, `PredictionAccuracyTest`, `PredictionEngineTest`, `GrammarCheckerTest`, `ContextFixesTest`, `ReturnPredictionTest` |
-| Languages and layouts (every alphabet, CJK input) | `LanguagesTest`, `AlphabetCoverageTest`, `CjkInputTest`, `CjkTypingTest`, `LayoutGeometryTest` |
+| Languages and layouts (every alphabet, CJK input, Kazakh layouts and RU/KZ typing) | `LanguagesTest`, `AlphabetCoverageTest`, `KazakhTest`, `CjkInputTest`, `CjkTypingTest`, `LayoutGeometryTest` |
 | Glide typing | `GlideTypingTest` |
 | Gestures: trackpad, two-finger select, undo/redo, delete | `GestureEditTest`, `CursorLoupeTest` |
 | Emoji and emoji search | `EmojiSearchTest`, `EmojiCompletenessTest`, `EmojiKeyToggleTest` |

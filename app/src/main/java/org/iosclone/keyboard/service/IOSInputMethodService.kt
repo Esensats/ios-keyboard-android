@@ -145,7 +145,13 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun updateSecondaryLanguages() {
         val langs = preferences.enabledLanguages
         dictionaryEngine.setSecondaryLanguages(
-            if (preferences.multilingualTyping && currentLanguage.isLatin) langs.filter { it.isLatin } else emptyList()
+            when {
+                !preferences.multilingualTyping -> emptyList()
+                currentLanguage.isLatin -> langs.filter { it.isLatin }
+                // Cyrillic keyboards mix too: Russian and Kazakh (and Ukrainian) share one script.
+                currentLanguage.isCyrillic -> langs.filter { it.isCyrillic }
+                else -> emptyList()
+            }
         )
     }
 
@@ -1265,7 +1271,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             customHints = preferences.customHints,
             customLetters = preferences.customPage("letters_" + currentLanguage.name),
             customNumbers = preferences.customPage("numbers"),
-            customSymbolPage = preferences.customPage("symbols")
+            customSymbolPage = preferences.customPage("symbols"),
+            variant = preferences.layoutVariant(currentLanguage)
         ).apply {
             // Space Below the Keys also tightens the bar of icons under the keys (46 → 32 dp;
             // the icons shrink with it).

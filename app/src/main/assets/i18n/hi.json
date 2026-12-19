@@ -799,5 +799,9 @@
 "Error type: {0}": "त्रुटि प्रकार: {0}",
 "Provider message: {0}": "प्रदाता संदेश: {0}",
 "Request ID: {0}": "अनुरोध आईडी: {0}",
-"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "AI सेवा ने दूसरे पते पर रीडायरेक्ट किया। अंतिम पता कीबोर्ड सेटिंग्स › AI सेवा में डालें।"
+"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "AI सेवा ने दूसरे पते पर रीडायरेक्ट किया। अंतिम पता कीबोर्ड सेटिंग्स › AI सेवा में डालें।",
+"Kazakh Layout": "कज़ाख़ लेआउट",
+"Kazakh letters on their own top row, or on hold popups of the Russian keys": "कज़ाख़ अक्षर अलग ऊपरी पंक्ति में या रूसी कुंजियों को दबाकर",
+"Compact": "संक्षिप्त",
+"Dedicated Row": "अलग पंक्ति"
 }

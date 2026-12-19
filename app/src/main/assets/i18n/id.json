@@ -799,5 +799,9 @@
 "Error type: {0}": "Jenis galat: {0}",
 "Provider message: {0}": "Pesan penyedia: {0}",
 "Request ID: {0}": "ID permintaan: {0}",
-"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "Layanan AI mengalihkan ke alamat lain. Masukkan alamat akhir di Setelan Keyboard › Layanan AI."
+"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "Layanan AI mengalihkan ke alamat lain. Masukkan alamat akhir di Setelan Keyboard › Layanan AI.",
+"Kazakh Layout": "Tata letak Kazakh",
+"Kazakh letters on their own top row, or on hold popups of the Russian keys": "Huruf Kazakh di baris atas khusus atau dengan menahan tombol Rusia",
+"Compact": "Ringkas",
+"Dedicated Row": "Baris khusus"
 }

@@ -799,3 +799,7 @@ Tipo de erro: {0}
 Mensagem do fornecedor: {0}
 ID do pedido: {0}
 O serviço de IA redirecionou para outro endereço. Coloque o endereço final em Definições do teclado › Serviço de IA.
+Layout cazaque
+Letras cazaques em uma linha superior dedicada ou ao segurar as teclas russas
+Compacto
+Linha dedicada

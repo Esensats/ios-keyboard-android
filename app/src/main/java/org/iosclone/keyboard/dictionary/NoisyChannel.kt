@@ -29,11 +29,19 @@ class NoisyChannel(private val t: Costs = Costs()) {
         val vowel: Double = 3.0         // one vowel for another ("hoppens", "seperate"): a spelling slip, not a finger slip
     )
 
-    private val VOWELS = "aeiouy"
+    private val VOWELS = "aeiouyаеёиоуыэюяәіөүұ"
 
     private val layout: Map<Char, Pair<Float, Float>> = run {
+        val m = HashMap<Char, Pair<Float, Float>>()
         val rows = listOf("qwertyuiop" to 0f, "asdfghjkl" to 0.5f, "zxcvbnm" to 1.5f)
-        buildMap { rows.forEachIndexed { r, (keys, off) -> keys.forEachIndexed { i, c -> put(c, (i + off) to r.toFloat()) } } }
+        rows.forEachIndexed { r, (keys, off) -> keys.forEachIndexed { i, c -> m[c] = (i + off) to r.toFloat() } }
+        // Cyrillic rows (Russian layout; Kazakh compact letters sit on their Russian parent key).
+        val cyr = listOf("йцукенгшщзхъ" to 0f, "фывапролджэ" to 0.5f, "ячсмитьбю" to 1.5f)
+        cyr.forEachIndexed { r, (keys, off) -> keys.forEachIndexed { i, c -> m[c] = (i + off) to r.toFloat() } }
+        m['ё'] = m['е']!!
+        for ((kid, parent) in listOf('ә' to 'а', 'і' to 'и', 'ң' to 'н', 'ғ' to 'г', 'ү' to 'у', 'ұ' to 'у', 'қ' to 'к', 'ө' to 'о', 'һ' to 'х'))
+            m[kid] = m[parent]!!
+        m
     }
 
     /** Squared distance in key widths between the touch for typed[i] and the key of [c]. */
@@ -57,8 +65,23 @@ class NoisyChannel(private val t: Costs = Costs()) {
         return hypot(p.first - q.first, p.second - q.second) < 1.2f
     }
 
-    private fun base(c: Char): Char =
-        java.text.Normalizer.normalize(c.toString(), java.text.Normalizer.Form.NFD).firstOrNull()?.let { if (it == 'ı') 'i' else it } ?: c
+    private fun base(c: Char): Char {
+        // Kazakh-specific letters sit on their Russian counterpart on the compact layout
+        // (and are a single slip away on the dedicated row): treat them like accents.
+        val kazakh = when (c) {
+            'ә' -> 'а'
+            'і' -> 'и'
+            'ң' -> 'н'
+            'ғ' -> 'г'
+            'ү', 'ұ' -> 'у'
+            'қ' -> 'к'
+            'ө' -> 'о'
+            'һ' -> 'х'
+            'ъ' -> 'ь'
+            else -> c
+        }
+        return java.text.Normalizer.normalize(kazakh.toString(), java.text.Normalizer.Form.NFD).firstOrNull()?.let { if (it == 'ı') 'i' else it } ?: kazakh
+    }
 
     fun keyWidth(keys: Map<Char, KeyCenter>?): Float {
         val q = keys?.get('q') ?: return 0f

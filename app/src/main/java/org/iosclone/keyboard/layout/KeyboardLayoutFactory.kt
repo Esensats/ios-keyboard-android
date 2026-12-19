@@ -39,11 +39,39 @@ object KeyboardLayoutFactory {
     )
 
     /**
+     * Kazakh long-press letters. The dedicated layout has the nine Kazakh letters on
+     * their own top row and only keeps ё / ъ on long-press; the compact layout keeps the
+     * familiar Russian rows and puts each Kazakh letter on its related key.
+     */
+    private fun kazakhAccents(c: Char, variant: LayoutVariant): List<String>? = when (variant) {
+        LayoutVariant.COMPACT -> when (c) {
+            'у' -> listOf("ұ", "ү")
+            'к' -> listOf("қ")
+            'е' -> listOf("ё")
+            'н' -> listOf("ң")
+            'г' -> listOf("ғ")
+            'х' -> listOf("һ")
+            'а' -> listOf("ә")
+            'о' -> listOf("ө")
+            'и' -> listOf("і")
+            'ь' -> listOf("ъ")
+            else -> null
+        }
+        else -> when (c) {
+            'е' -> listOf("ё")
+            'ь' -> listOf("ъ")
+            else -> null
+        }
+    }
+
+    /**
      * Accent variants for a key, localized: German (QWERTZ) puts the umlaut of the
      * base key first so it is the quickest long-press to reach.
      */
-    private fun accentsFor(language: LanguageLayout, c: Char, uppercase: Boolean): List<String> {
-        val raw = ACCENTS_MAP[c.lowercaseChar()] ?: return emptyList()
+    private fun accentsFor(language: LanguageLayout, c: Char, uppercase: Boolean, variant: LayoutVariant = LayoutVariant.DEFAULT): List<String> {
+        val raw = if (language == LanguageLayout.KAZAKH) kazakhAccents(c.lowercaseChar(), language.variantOr(variant))
+            else ACCENTS_MAP[c.lowercaseChar()] ?: return emptyList()
+        if (raw == null) return emptyList()
         // iOS 26 shows the plain letter inside the accent bar too (third slot), so a
         // long-press can always be released on the original character.
         val lower = c.lowercaseChar().toString()
@@ -72,7 +100,7 @@ object KeyboardLayoutFactory {
     private fun accentVariant(accent: String, uppercase: Boolean): String = when {
         !uppercase -> accent
         accent == "ß" -> "ẞ"
-        else -> accent.uppercase()
+        else -> accent.uppercase(java.util.Locale.ROOT)
     }
 
     fun createLayout(
@@ -97,8 +125,10 @@ object KeyboardLayoutFactory {
         customHints: Map<String, String> = emptyMap(),
         customLetters: String? = null,
         customNumbers: String? = null,
-        customSymbolPage: String? = null
+        customSymbolPage: String? = null,
+        variant: LayoutVariant = LayoutVariant.DEFAULT
     ): KeyboardLayout {
+        val effectiveVariant = language.variantOr(variant)
         val bottom = BottomRowSpec(showPeriodKey, emojiInRow, dictationInRow, split, globeInRow, showCommaKey, web = fieldKind)
         val upper = mode == KeyboardMode.UPPERCASE || mode == KeyboardMode.CAPS_LOCK
         val myLetters = CustomLayouts.parse(customLetters)
@@ -116,8 +146,8 @@ object KeyboardLayoutFactory {
                 else -> createSymbolRows(bottom)
             }
             KeyboardMode.LOWERCASE, KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCK ->
-                if (myLetters != null) customAlphaRows(language, myLetters, upper, showNumberRow, bottom)
-                else createAlphaRows(language, uppercase = upper, showNumberRow = showNumberRow, bottom = bottom, numberHints = numberHints, customRows = customRows)
+                if (myLetters != null) customAlphaRows(language, myLetters, upper, showNumberRow, bottom, effectiveVariant)
+                else createAlphaRows(language, uppercase = upper, showNumberRow = showNumberRow, bottom = bottom, numberHints = numberHints, customRows = customRows, variant = effectiveVariant)
         }
         // Link / email fields: "." holds the web endings (.com, .org…), on every page.
         if (fieldKind != FIELD_TEXT) rows = rows.map { row -> row.map { k ->
@@ -144,9 +174,10 @@ object KeyboardLayoutFactory {
 
         // Symbol hints (held for that symbol) and your own hint per key, letters pages only.
         if (mode != KeyboardMode.NUMERIC && mode != KeyboardMode.SYMBOL && (symbolHints || customHints.isNotEmpty()))
-            rows = applyHints(rows, numberHints, symbolHints && myLetters == null && letterRows(language, false).size == 3, customHints)
+            rows = applyHints(rows, numberHints, symbolHints && myLetters == null && letterRows(language, false, effectiveVariant).size == 3, customHints)
 
         return KeyboardLayout(rows, mode, language).apply {
+            this.variant = effectiveVariant
             this.oneHandedMode = oneHandedMode
             this.returnKeyLabel = returnKeyLabel
             this.split = split
@@ -209,19 +240,19 @@ object KeyboardLayoutFactory {
         }
     }
 
-    private fun customKey(k: CustomLayouts.Key, language: LanguageLayout, upper: Boolean): KeyDefinition {
+    private fun customKey(k: CustomLayouts.Key, language: LanguageLayout, upper: Boolean, variant: LayoutVariant = LayoutVariant.DEFAULT): KeyDefinition {
         val label = if (upper && k.label.length == 1 && k.label[0].isLetter()) language.upper(k.label[0]) else k.label
         val accents = when {
             k.popups.isNotEmpty() -> (listOf(label) + k.popups.map { if (upper && it.length == 1) accentVariant(it, true) else it }).distinct()
-            k.label.length == 1 -> accentsFor(language, k.label[0], upper).ifEmpty { ACCENTS_MAP[k.label[0]] ?: emptyList() }
+            k.label.length == 1 -> accentsFor(language, k.label[0], upper, variant).ifEmpty { ACCENTS_MAP[k.label[0]] ?: emptyList() }
             else -> emptyList()
         }
         return KeyDefinition(code = label.codePointAt(0), label = label, keyType = KeyType.CHARACTER, weight = 1.0f, accents = accents)
     }
 
     /** Custom Layouts › Letters: your rows, with shift and delete on the last one. */
-    private fun customAlphaRows(language: LanguageLayout, rows: List<List<CustomLayouts.Key>>, upper: Boolean, showNumberRow: Boolean, bottom: BottomRowSpec): List<List<KeyDefinition>> {
-        val keys = rows.map { r -> r.map { customKey(it, language, upper) } }
+    private fun customAlphaRows(language: LanguageLayout, rows: List<List<CustomLayouts.Key>>, upper: Boolean, showNumberRow: Boolean, bottom: BottomRowSpec, variant: LayoutVariant = LayoutVariant.DEFAULT): List<List<KeyDefinition>> {
+        val keys = rows.map { r -> r.map { customKey(it, language, upper, variant) } }
         val last = mutableListOf<KeyDefinition>()
         if (language !in NO_SHIFT) last.add(KeyDefinition(code = -1, label = "⇧", keyType = KeyType.SHIFT, weight = 1.4f))
         last.addAll(keys.last())
@@ -265,7 +296,9 @@ object KeyboardLayoutFactory {
      * Scripts without capitals give Shift a second set of letters instead (Thai, Hindi
      * InScript, Korean double consonants), like their iOS / standard layouts.
      */
-    private fun letterRows(language: LanguageLayout, shifted: Boolean): List<String> = when (language) {
+    private fun letterRows(language: LanguageLayout, shifted: Boolean, variant: LayoutVariant = LayoutVariant.DEFAULT): List<String> {
+        val kazakhVariant = language.variantOr(variant)
+        return when (language) {
         LanguageLayout.QWERTY, LanguageLayout.CHINESE_PINYIN, LanguageLayout.JAPANESE,
         LanguageLayout.ITALIAN, LanguageLayout.PORTUGUESE, LanguageLayout.DUTCH, LanguageLayout.POLISH,
         LanguageLayout.INDONESIAN -> listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
@@ -278,6 +311,10 @@ object KeyboardLayoutFactory {
         LanguageLayout.TURKISH -> listOf("qwertyuıopğü", "asdfghjklşi", "zxcvbnmöç")
         LanguageLayout.CYRILLIC -> listOf("йцукенгшщзхъ", "фывапролджэ", "ячсмитьбю")
         LanguageLayout.UKRAINIAN -> listOf("йцукенгшщзхї", "фівапролджє", "ячсмитьбю")
+        // Kazakh: dedicated top row (9 letters), then the usual Russian rows; compact keeps only the Russian rows.
+        LanguageLayout.KAZAKH -> if (kazakhVariant == LayoutVariant.COMPACT)
+            listOf("йцукенгшщзх", "фывапролджэ", "ячсмитьбю")
+        else listOf("әіңғүұқөһ", "йцукенгшщзх", "фывапролджэ", "ячсмитьбю")
         // Arabic (standard layout, all 28 letters + hamza forms; no capitals, so no shift).
         LanguageLayout.ARABIC -> listOf("ضصثقفغعهخحجد", "شسيبلاتنمكط", "ذئءؤرىةوزظ")
         // Hindi InScript: Shift gives aspirated consonants and full vowels.
@@ -290,16 +327,17 @@ object KeyboardLayoutFactory {
         LanguageLayout.THAI -> if (!shifted) listOf("ๅภถุึคตจขช", "ๆไำพะัีรนยบล", "ฟหกดเ้่าสวง", "ผปแอิืทมใฝ")
             else listOf("๑๒๓๔ู๕๖๗๘๙", "๐ฎฑธํ๊ณฯญฐ", "ฤฆฏโฌ็๋ษศซ", "ฉฮฺ์ฒฬฦ")
     }
+    }
 
     /** The standard letter rows of a keyboard (Layout Editor starts from these). */
-    fun baseLetterRows(language: LanguageLayout): List<String> = letterRows(language, shifted = false)
+    fun baseLetterRows(language: LanguageLayout, variant: LayoutVariant = LayoutVariant.DEFAULT): List<String> = letterRows(language, shifted = false, variant = variant)
 
     /** Layout Editor works on keyboards without a second Shift layer. */
     fun isEditable(language: LanguageLayout) = language !in SHIFT_LAYER
 
     /** Same letters as the standard rows (each exactly once), same number of rows, 1–12 keys a row. */
-    fun isValidArrangement(language: LanguageLayout, rows: List<String>): Boolean {
-        val base = letterRows(language, shifted = false)
+    fun isValidArrangement(language: LanguageLayout, rows: List<String>, variant: LayoutVariant = LayoutVariant.DEFAULT): Boolean {
+        val base = letterRows(language, shifted = false, variant)
         if (rows.size != base.size || rows.any { it.isEmpty() || it.length > 12 }) return false
         return rows.joinToString("").toList().sorted() == base.joinToString("").toList().sorted()
     }
@@ -315,14 +353,15 @@ object KeyboardLayoutFactory {
         showNumberRow: Boolean,
         bottom: BottomRowSpec,
         numberHints: Boolean = false,
-        customRows: List<String>? = null
+        customRows: List<String>? = null,
+        variant: LayoutVariant = LayoutVariant.DEFAULT
     ): List<List<KeyDefinition>> {
         val layer = language in SHIFT_LAYER
-        val rowsChars = customRows?.takeIf { !layer && isValidArrangement(language, it) } ?: letterRows(language, shifted = uppercase && layer)
+        val rowsChars = customRows?.takeIf { !layer && isValidArrangement(language, it, variant) } ?: letterRows(language, shifted = uppercase && layer, variant = variant)
         fun keyFor(c: Char): KeyDefinition {
             val charStr = if (uppercase && !layer) language.upper(c) else c.toString()
             return KeyDefinition(code = charStr[0].code, label = charStr, keyType = KeyType.CHARACTER, weight = 1.0f,
-                accents = accentsFor(language, c, uppercase && !layer))
+                accents = accentsFor(language, c, uppercase && !layer, variant))
         }
 
         var letterRowsKeys = rowsChars.dropLast(1).map { r -> r.map { keyFor(it) } }
@@ -343,8 +382,10 @@ object KeyboardLayoutFactory {
 
         val row4Keys = bottomRow(KeyDefinition(code = -2, label = "123", keyType = KeyType.SWITCH_NUMERIC, weight = 1.35f), bottom)
 
-        // Thai already has four letter rows: no extra number row.
-        return if (showNumberRow && rowsChars.size == 3) {
+        // Thai already has four letter rows: no extra number row. Kazakh's dedicated row
+        // is above the standard rows, so it still gets the optional number row above it.
+        val addNumberRow = showNumberRow && (rowsChars.size == 3 || (language == LanguageLayout.KAZAKH && rowsChars.size == 4))
+        return if (addNumberRow) {
             val numberRow = "1234567890".map { c ->
                 val accents = ACCENTS_MAP[c] ?: emptyList()
                 KeyDefinition(code = c.code, label = c.toString(), keyType = KeyType.CHARACTER, weight = 1.0f, accents = accents)

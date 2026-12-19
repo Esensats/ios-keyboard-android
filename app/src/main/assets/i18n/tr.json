@@ -799,5 +799,9 @@
 "Error type: {0}": "Hata türü: {0}",
 "Provider message: {0}": "Sağlayıcı mesajı: {0}",
 "Request ID: {0}": "İstek kimliği: {0}",
-"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "AI hizmeti başka bir adrese yönlendirdi. Son adresi Klavye Ayarları › AI Hizmeti bölümüne girin."
+"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "AI hizmeti başka bir adrese yönlendirdi. Son adresi Klavye Ayarları › AI Hizmeti bölümüne girin.",
+"Kazakh Layout": "Kazakça düzeni",
+"Kazakh letters on their own top row, or on hold popups of the Russian keys": "Kazak harfleri ayrı üst satırda veya Rus tuşlarını basılı tutarak",
+"Compact": "Kompakt",
+"Dedicated Row": "Ayrı satır"
 }

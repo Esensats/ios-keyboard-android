@@ -78,8 +78,10 @@ class SpellCheckerTest {
         assertEquals(LanguageLayout.ARABIC, IOSSpellCheckerService.layoutForLocale("ar_EG"))
         assertEquals(LanguageLayout.QWERTY, IOSSpellCheckerService.layoutForLocale("en_GB"))
         assertEquals(LanguageLayout.NORWEGIAN, IOSSpellCheckerService.layoutForLocale("no"))
-        assertNull(IOSSpellCheckerService.layoutForLocale("kk"))
+        assertEquals(LanguageLayout.KAZAKH, IOSSpellCheckerService.layoutForLocale("kk"))
+        assertEquals(LanguageLayout.KAZAKH, IOSSpellCheckerService.layoutForLocale("kk_KZ"))
         assertNull(IOSSpellCheckerService.layoutForLocale(""))
+        assertNull(IOSSpellCheckerService.layoutForLocale("xx_YY"))
     }
 
     @Test fun subtypesCoverEveryKeyboardLanguageWithLabels() {

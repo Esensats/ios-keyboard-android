@@ -799,3 +799,7 @@ Hata türü: {0}
 Sağlayıcı mesajı: {0}
 İstek kimliği: {0}
 AI hizmeti başka bir adrese yönlendirdi. Son adresi Klavye Ayarları › AI Hizmeti bölümüne girin.
+Kazakça düzeni
+Kazak harfleri ayrı üst satırda veya Rus tuşlarını basılı tutarak
+Kompakt
+Ayrı satır

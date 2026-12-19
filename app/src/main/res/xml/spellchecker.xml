@@ -18,6 +18,7 @@
     <subtype android:label="@string/subtype_id_id" android:subtypeLocale="id_ID" />
     <subtype android:label="@string/subtype_ru_ru" android:subtypeLocale="ru_RU" />
     <subtype android:label="@string/subtype_uk_ua" android:subtypeLocale="uk_UA" />
+    <subtype android:label="@string/subtype_kk_kz" android:subtypeLocale="kk_KZ" />
     <subtype android:label="@string/subtype_ar" android:subtypeLocale="ar" />
     <subtype android:label="@string/subtype_hi_in" android:subtypeLocale="hi_IN" />
     <subtype android:label="@string/subtype_zh_cn" android:subtypeLocale="zh_CN" />

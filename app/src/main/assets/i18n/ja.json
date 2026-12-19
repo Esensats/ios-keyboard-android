@@ -799,5 +799,9 @@
 "Error type: {0}": "エラーの種類: {0}",
 "Provider message: {0}": "プロバイダーのメッセージ: {0}",
 "Request ID: {0}": "リクエスト ID: {0}",
-"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "AI サービスが別のアドレスにリダイレクトしました。最終アドレスをキーボード設定 › AI サービスに入力してください。"
+"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "AI サービスが別のアドレスにリダイレクトしました。最終アドレスをキーボード設定 › AI サービスに入力してください。",
+"Kazakh Layout": "カザフ語配列",
+"Kazakh letters on their own top row, or on hold popups of the Russian keys": "カザフ語の文字を専用の最上段に置くか、ロシア語キーの長押しで入力",
+"Compact": "コンパクト",
+"Dedicated Row": "専用段"
 }

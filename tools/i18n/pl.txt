@@ -799,3 +799,7 @@ Typ błędu: {0}
 Komunikat dostawcy: {0}
 ID żądania: {0}
 Usługa AI przekierowała na inny adres. Wpisz końcowy adres w Ustawieniach klawiatury › Usługa AI.
+Układ kazachski
+Litery kazachskie w osobnym górnym rzędzie lub po przytrzymaniu rosyjskich klawiszy
+Kompaktowy
+Osobny rząd

@@ -799,3 +799,7 @@ Error type: {0}
 Provider message: {0}
 Request ID: {0}
 The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.
+Kazakh Layout
+Kazakh letters on their own top row, or on hold popups of the Russian keys
+Compact
+Dedicated Row

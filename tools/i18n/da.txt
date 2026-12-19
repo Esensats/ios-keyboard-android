@@ -799,3 +799,7 @@ Fejltype: {0}
 Udbyderens besked: {0}
 Anmodnings-ID: {0}
 AI-tjenesten omdirigerede til en anden adresse. Angiv slutadressen i Tastaturindstillinger › AI-tjeneste.
+Kasakhisk layout
+Kasakhiske bogstaver på en egen øverste række eller ved at holde russiske taster
+Kompakt
+Egen række

@@ -799,5 +799,9 @@
 "Error type: {0}": "نوع الخطأ: {0}",
 "Provider message: {0}": "رسالة المزوّد: {0}",
 "Request ID: {0}": "معرّف الطلب: {0}",
-"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "أعادت خدمة الذكاء الاصطناعي التوجيه إلى عنوان آخر. ضع العنوان النهائي في إعدادات لوحة المفاتيح › خدمة الذكاء الاصطناعي."
+"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "أعادت خدمة الذكاء الاصطناعي التوجيه إلى عنوان آخر. ضع العنوان النهائي في إعدادات لوحة المفاتيح › خدمة الذكاء الاصطناعي.",
+"Kazakh Layout": "تخطيط كازاخي",
+"Kazakh letters on their own top row, or on hold popups of the Russian keys": "الحروف الكازاخية في صف علوي مخصص أو بالضغط المطوّل على المفاتيح الروسية",
+"Compact": "مضغوط",
+"Dedicated Row": "صف مخصص"
 }

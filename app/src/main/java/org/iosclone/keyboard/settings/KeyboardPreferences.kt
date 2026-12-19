@@ -462,6 +462,24 @@ class KeyboardPreferences(context: Context) {
         else prefs.edit().putString("layout_rows_" + language.name, rows.joinToString("|")).apply()
     }
 
+    /** Which layout variant a language uses (Kazakh: dedicated row or compact); stored per language. */
+    fun layoutVariant(language: org.iosclone.keyboard.layout.LanguageLayout): org.iosclone.keyboard.layout.LayoutVariant {
+        if (language.variants.isEmpty()) return org.iosclone.keyboard.layout.LayoutVariant.DEFAULT
+        val raw = prefs.getString("layout_variant_" + language.name, null) ?: return language.defaultVariant
+        return runCatching { org.iosclone.keyboard.layout.LayoutVariant.valueOf(raw) }
+            .getOrNull()?.takeIf { it in language.variants } ?: language.defaultVariant
+    }
+
+    fun setLayoutVariant(language: org.iosclone.keyboard.layout.LanguageLayout, variant: org.iosclone.keyboard.layout.LayoutVariant) {
+        if (language.variants.isEmpty()) return
+        prefs.edit().putString("layout_variant_" + language.name, language.variantOr(variant).name).apply()
+    }
+
+    /** Kazakh layout choice: dedicated Kazakh row (default) or compact Russian rows with long-press. */
+    var kazakhLayoutVariant: org.iosclone.keyboard.layout.LayoutVariant
+        get() = layoutVariant(org.iosclone.keyboard.layout.LanguageLayout.KAZAKH)
+        set(value) = setLayoutVariant(org.iosclone.keyboard.layout.LanguageLayout.KAZAKH, value)
+
     /** Your own row of symbols at the top of the #+= page (up to 10). */
     var customSymbols: String
         get() = prefs.getString("custom_symbols", "") ?: ""

@@ -13,7 +13,8 @@ class AlphabetCoverageTest {
         LanguageLayout.QWERTY to "en", LanguageLayout.SPANISH to "es", LanguageLayout.AZERTY to "fr", LanguageLayout.QWERTZ to "de",
         LanguageLayout.CYRILLIC to "ru", LanguageLayout.ITALIAN to "it", LanguageLayout.PORTUGUESE to "pt", LanguageLayout.DUTCH to "nl",
         LanguageLayout.POLISH to "pl", LanguageLayout.SWEDISH to "sv", LanguageLayout.NORWEGIAN to "no", LanguageLayout.DANISH to "da",
-        LanguageLayout.TURKISH to "tr", LanguageLayout.INDONESIAN to "id", LanguageLayout.UKRAINIAN to "uk"
+        LanguageLayout.TURKISH to "tr", LanguageLayout.INDONESIAN to "id", LanguageLayout.UKRAINIAN to "uk",
+        LanguageLayout.KAZAKH to "kk"
     )
 
     /** Arabic, Hindi, Thai, Korean have no word list: check their full alphabets. */
@@ -23,7 +24,8 @@ class AlphabetCoverageTest {
         LanguageLayout.KOREAN to "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎㅏㅐㅑㅒㅓㅔㅕㅖㅗㅛㅜㅠㅡㅣ",
         LanguageLayout.HINDI to "अआइईउऊऋएऐओऔकखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहािीुूृेैोौंःँ्",
         LanguageLayout.CYRILLIC to "абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
-        LanguageLayout.UKRAINIAN to "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя"
+        LanguageLayout.UKRAINIAN to "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя",
+        LanguageLayout.KAZAKH to "абвгдеёжзийклмнопрстуфхцчшщъыьэюяәіңғүұқөһ"
     )
 
     private fun typeable(lang: LanguageLayout): Set<String> {
@@ -40,7 +42,7 @@ class AlphabetCoverageTest {
         val missing = ArrayList<String>()
         for ((lang, code) in files) {
             // Words of this language's script only (subtitle lists contain some English, and Russian in Ukrainian).
-            val cyr = lang == LanguageLayout.CYRILLIC || lang == LanguageLayout.UKRAINIAN
+            val cyr = lang == LanguageLayout.CYRILLIC || lang == LanguageLayout.UKRAINIAN || lang == LanguageLayout.KAZAKH
             val chars = (File(System.getProperty("packs.dir"), "dictionaries/${code}_words.txt").takeIf { it.isFile } ?: File("src/main/assets/dictionaries/${code}_words.txt")).readLines().take(3000)
                 .map { it.substringBefore('\t') }
                 .filter { w -> if (cyr) w.all { it in '\u0400'..'\u04FF' } else w.none { it in '\u0400'..'\u04FF' } }

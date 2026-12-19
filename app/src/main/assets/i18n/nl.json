@@ -799,5 +799,9 @@
 "Error type: {0}": "Fouttype: {0}",
 "Provider message: {0}": "Bericht van provider: {0}",
 "Request ID: {0}": "Request-ID: {0}",
-"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "De AI-dienst verwees naar een ander adres. Zet het uiteindelijke adres in Toetsenbordinstellingen › AI-dienst."
+"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "De AI-dienst verwees naar een ander adres. Zet het uiteindelijke adres in Toetsenbordinstellingen › AI-dienst.",
+"Kazakh Layout": "Kazachse indeling",
+"Kazakh letters on their own top row, or on hold popups of the Russian keys": "Kazachse letters op een eigen bovenste rij of door de Russische toetsen ingedrukt te houden",
+"Compact": "Compact",
+"Dedicated Row": "Eigen rij"
 }

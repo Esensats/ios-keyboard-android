@@ -799,5 +799,9 @@
 "Error type: {0}": "Тип помилки: {0}",
 "Provider message: {0}": "Повідомлення провайдера: {0}",
 "Request ID: {0}": "ID запиту: {0}",
-"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "Служба ШІ перенаправила на іншу адресу. Вкажіть кінцеву адресу в Налаштуваннях клавіатури › Служба ШІ."
+"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "Служба ШІ перенаправила на іншу адресу. Вкажіть кінцеву адресу в Налаштуваннях клавіатури › Служба ШІ.",
+"Kazakh Layout": "Казахська розкладка",
+"Kazakh letters on their own top row, or on hold popups of the Russian keys": "Казахські літери в окремому верхньому рядку або при утриманні російських клавіш",
+"Compact": "Компактна",
+"Dedicated Row": "Окремий рядок"
 }

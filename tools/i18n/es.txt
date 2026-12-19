@@ -799,3 +799,7 @@ Tipo de error: {0}
 Mensaje del proveedor: {0}
 ID de solicitud: {0}
 El servicio de IA redirigió a otra dirección. Pon la dirección final en Ajustes del teclado › Servicio de IA.
+Diseño kazajo
+Letras kazajas en una fila superior propia o manteniendo pulsadas las teclas rusas
+Compacto
+Fila dedicada

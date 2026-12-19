@@ -799,5 +799,9 @@
 "Error type: {0}": "Feltyp: {0}",
 "Provider message: {0}": "Leverantörens meddelande: {0}",
 "Request ID: {0}": "Förfrågnings-ID: {0}",
-"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "AI-tjänsten omdirigerade till en annan adress. Ange slutadressen i Tangentbordsinställningar › AI-tjänst."
+"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "AI-tjänsten omdirigerade till en annan adress. Ange slutadressen i Tangentbordsinställningar › AI-tjänst.",
+"Kazakh Layout": "Kazakisk layout",
+"Kazakh letters on their own top row, or on hold popups of the Russian keys": "Kazakiska bokstäver på en egen översta rad eller genom att hålla ryska tangenter",
+"Compact": "Kompakt",
+"Dedicated Row": "Egen rad"
 }

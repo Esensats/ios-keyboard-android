@@ -59,6 +59,14 @@
   "size": 667204,
   "sha256": "0bf5e2a31a0794bf861b9396fe23883e6bda7bfaa34265443dd413dcbd172184"
  },
+ "dictionaries/kk_ngrams.txt": {
+  "size": 118581,
+  "sha256": "59e0a95c6b45180b4b911f9e867a5a1b59a2411b67d20f1fe52bb28faa0262bb"
+ },
+ "dictionaries/kk_words.txt": {
+  "size": 2367884,
+  "sha256": "a6993f2a9c1a1446ae63621f559509049cedc3669b029663f2e191bc7edf9e8e"
+ },
  "dictionaries/nl_ngrams.txt": {
   "size": 1389105,
   "sha256": "de1544ccf7ee0ccf15b795fd7ff433a0aedf62fdeacdd4b532b9e1b07c69e5a8"

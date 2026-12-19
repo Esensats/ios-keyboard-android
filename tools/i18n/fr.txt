@@ -799,3 +799,7 @@ Type d'erreur : {0}
 Message du fournisseur : {0}
 ID de requête : {0}
 Le service d'IA a redirigé vers une autre adresse. Indiquez l'adresse finale dans Réglages du clavier › Service d'IA.
+Disposition kazakhe
+Lettres kazakhes sur une rangée supérieure dédiée, ou en appui long sur les touches russes
+Compacte
+Rangée dédiée

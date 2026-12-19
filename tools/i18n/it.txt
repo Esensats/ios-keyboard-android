@@ -799,3 +799,7 @@ Tipo di errore: {0}
 Messaggio del provider: {0}
 ID richiesta: {0}
 Il servizio IA ha reindirizzato a un altro indirizzo. Metti l'indirizzo finale in Impostazioni tastiera › Servizio IA.
+Layout kazako
+Lettere kazake in una riga superiore dedicata o tenendo premuti i tasti russi
+Compatto
+Riga dedicata

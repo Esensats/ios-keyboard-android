@@ -799,3 +799,7 @@ Feltyp: {0}
 Leverantörens meddelande: {0}
 Förfrågnings-ID: {0}
 AI-tjänsten omdirigerade till en annan adress. Ange slutadressen i Tangentbordsinställningar › AI-tjänst.
+Kazakisk layout
+Kazakiska bokstäver på en egen översta rad eller genom att hålla ryska tangenter
+Kompakt
+Egen rad

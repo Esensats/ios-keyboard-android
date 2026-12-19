@@ -57,6 +57,18 @@ Speech models are downloaded by the user from https://alphacephei.com/vosk/model
 Rebuild with `python3 tools/build_dictionaries.py <SymSpell files dir> <main_en_US.combined> <eng_sentences.tsv> app/src/test/resources/messages_en.txt`
 (Tatoeba's `eng_sentences.tsv` from https://downloads.tatoeba.org/exports/per_language/eng/; the last file is the prediction test set, kept out of the counts).
 
+- `kk_words.txt`, `kk_ngrams.txt` and `app/src/test/resources/pred/kk.txt` (Kazakh):
+  - [FrequencyWords](https://github.com/hermitdave/FrequencyWords) `content/2018/kk/kk_full.txt`
+    by Hermit Dave (code MIT, word counts from OpenSubtitles 2018 under
+    [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/));
+  - English Wiktionary's Kazakh entries via [kaikki.org](https://kaikki.org/dictionary/Kazakh/)
+    for headwords and inflected forms (Wiktionary text CC BY-SA 4.0);
+  - [Tatoeba](https://tatoeba.org) Kazakh sentences (CC BY 2.0 FR) for usage counts and
+    next-word contexts; sentences with id % 50 == 0 are held out for the tests and kept out
+    of the n-grams.
+  Rebuild with `python3 tools/build_kazakh.py [cache dir]`, then `python3 tools/packs_index.py`.
+
+
 ## Japanese and Chinese conversion
 - `ja_kana.txt` (reading → words): from [JMdict](https://www.edrdg.org/jmdict/j_jmdict.html) by the Electronic
   Dictionary Research and Development Group, used under the

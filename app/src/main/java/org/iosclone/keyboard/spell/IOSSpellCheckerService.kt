@@ -7,6 +7,7 @@ import android.view.textservice.TextInfo
 import org.iosclone.keyboard.dictionary.DictionaryEngine
 import org.iosclone.keyboard.dictionary.ImportedDictionaries
 import org.iosclone.keyboard.layout.LanguageLayout
+import org.iosclone.keyboard.settings.KeyboardPreferences
 import org.iosclone.keyboard.settings.Packs
 
 /**
@@ -21,6 +22,7 @@ class IOSSpellCheckerService : SpellCheckerService() {
         private var own: DictionaryEngine? = null
         /** Language to check, or null when the session's locale has no keyboard layout. */
         private var wanted: LanguageLayout? = null
+        private var expectedSecondary: Set<LanguageLayout> = emptySet()
         private var dictionaryChecked = false
         private var dictionaryAvailable = false
 
@@ -34,6 +36,20 @@ class IOSSpellCheckerService : SpellCheckerService() {
             val requested = try { locale } catch (_: Throwable) { null }
             wanted = if (requested.isNullOrBlank()) LanguageLayout.QWERTY
                 else IOSSpellCheckerService.layoutForLocale(requested)
+            expectedSecondary = try {
+                val target = wanted
+                if (target == null) emptySet()
+                else {
+                    val enabled = KeyboardPreferences(this@IOSSpellCheckerService).enabledLanguages
+                    enabled.filter { it != target && DictionaryEngine.wordListFor(it) != null &&
+                        // Same-script keyboards mix; English also accepts enabled Cyrillic keyboards so
+                        // apps that ask for en_US while the user types Russian/Kazakh don't underline them.
+                        ((target.isLatin && it.isLatin) || (target.isCyrillic && it.isCyrillic) ||
+                            (target == LanguageLayout.QWERTY && it.isCyrillic)) &&
+                        DictionaryEngine.packsFor(it).all { p -> Packs.isAvailable(this@IOSSpellCheckerService, p) }
+                    }.toSet()
+                }
+            } catch (_: Exception) { emptySet() }
         }
 
         /** True when there is a word list for [layout]: built in, downloaded or imported. */
@@ -51,15 +67,24 @@ class IOSSpellCheckerService : SpellCheckerService() {
          * The keyboard's dictionary when it is on the same language (no second copy in
          * memory); otherwise one of our own for this language. Waits (on this background
          * thread) for it to load: answering "correct" while loading would be remembered by
-         * the app, and those typos would never be underlined.
+         * the app, and those typos would never be underlined. Also loads the other enabled
+         * dictionaries that mix with this one (Russian and Kazakh), so words of either are
+         * valid in mixed sentences.
          */
         private fun engineFor(layout: LanguageLayout): DictionaryEngine {
             val shared = DictionaryEngine.shared(this@IOSSpellCheckerService)
             val e = if (shared.currentLanguage == layout) shared
                 else own?.takeIf { it.currentLanguage == layout }
                     ?: DictionaryEngine(this@IOSSpellCheckerService).also { it.setLanguage(layout); own = it }
+            if (expectedSecondary.isNotEmpty()) e.setSecondaryLanguages(expectedSecondary)
+            val loadable = hasDictionary(layout)
             val until = System.currentTimeMillis() + loadWaitMs
-            while (!e.isReady && System.currentTimeMillis() < until) Thread.sleep(25)
+            if (loadable) {
+                while (!e.isReady && System.currentTimeMillis() < until) Thread.sleep(25)
+                if (e.isReady && expectedSecondary.isNotEmpty()) {
+                    while (expectedSecondary.any { !e.isSecondaryLoaded(it) } && System.currentTimeMillis() < until) Thread.sleep(25)
+                }
+            }
             return e
         }
 
@@ -87,7 +112,8 @@ class IOSSpellCheckerService : SpellCheckerService() {
             if (!engine.isReady || engine.isKnownWord(w) || engine.properForm(w) != null ||
                 (w[0].isUpperCase() && w.drop(1).any { it.isLowerCase() } && engine.isKnownWord(w.lowercase()))
             ) return accepted(cookie, seq)
-            val fixes = engine.getFuzzySuggestions(w, limit.coerceIn(1, 5)).toTypedArray()
+            // Try the word in every dictionary enabled for mixed typing (Russian + Kazakh).
+            val fixes = engine.getFuzzySuggestions(w, limit.coerceIn(1, 5), includeOtherLanguages = true).toTypedArray()
             val attrs = SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO or (if (fixes.isNotEmpty()) SuggestionsInfo.RESULT_ATTR_HAS_RECOMMENDED_SUGGESTIONS else 0)
             return SuggestionsInfo(attrs, fixes, cookie, seq)
         }
@@ -104,5 +130,13 @@ class IOSSpellCheckerService : SpellCheckerService() {
         /** The keyboard layout for a spell-checker locale, or null when we have no layout for it. */
         internal fun layoutForLocale(locale: String): LanguageLayout? =
             LanguageLayout.fromLocaleOrNull(locale)
+
+        /**
+         * Maps the locale Android asks for to a keyboard language. Non-Latin languages
+         * (Russian, Kazakh, Ukrainian…) must not fall back to English: their personal
+         * dictionary and word checks belong to their own locale.
+         */
+        fun languageForLocale(locale: String?): LanguageLayout =
+            layoutForLocale(locale?.takeIf { it.isNotBlank() } ?: "en") ?: LanguageLayout.QWERTY
     }
 }

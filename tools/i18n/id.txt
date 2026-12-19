@@ -799,3 +799,7 @@ Jenis galat: {0}
 Pesan penyedia: {0}
 ID permintaan: {0}
 Layanan AI mengalihkan ke alamat lain. Masukkan alamat akhir di Setelan Keyboard › Layanan AI.
+Tata letak Kazakh
+Huruf Kazakh di baris atas khusus atau dengan menahan tombol Rusia
+Ringkas
+Baris khusus

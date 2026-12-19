@@ -799,5 +799,9 @@
 "Error type: {0}": "Tipo di errore: {0}",
 "Provider message: {0}": "Messaggio del provider: {0}",
 "Request ID: {0}": "ID richiesta: {0}",
-"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "Il servizio IA ha reindirizzato a un altro indirizzo. Metti l'indirizzo finale in Impostazioni tastiera › Servizio IA."
+"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "Il servizio IA ha reindirizzato a un altro indirizzo. Metti l'indirizzo finale in Impostazioni tastiera › Servizio IA.",
+"Kazakh Layout": "Layout kazako",
+"Kazakh letters on their own top row, or on hold popups of the Russian keys": "Lettere kazake in una riga superiore dedicata o tenendo premuti i tasti russi",
+"Compact": "Compatto",
+"Dedicated Row": "Riga dedicata"
 }

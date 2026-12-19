@@ -799,5 +799,9 @@
 "Error type: {0}": "Fehlertyp: {0}",
 "Provider message: {0}": "Anbietermeldung: {0}",
 "Request ID: {0}": "Anfrage-ID: {0}",
-"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "Der KI-Dienst hat auf eine andere Adresse umgeleitet. Trage die endgültige Adresse in Tastatur-Einstellungen › KI-Dienst ein."
+"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "Der KI-Dienst hat auf eine andere Adresse umgeleitet. Trage die endgültige Adresse in Tastatur-Einstellungen › KI-Dienst ein.",
+"Kazakh Layout": "Kasachische Tastatur",
+"Kazakh letters on their own top row, or on hold popups of the Russian keys": "Kasachische Buchstaben in einer eigenen oberen Reihe oder beim Halten der russischen Tasten",
+"Compact": "Kompakt",
+"Dedicated Row": "Eigene Reihe"
 }

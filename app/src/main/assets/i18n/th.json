@@ -799,5 +799,9 @@
 "Error type: {0}": "ประเภทข้อผิดพลาด: {0}",
 "Provider message: {0}": "ข้อความผู้ให้บริการ: {0}",
 "Request ID: {0}": "ID คำขอ: {0}",
-"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "บริการ AI เปลี่ยนเส้นทางไปที่อยู่อื่น ใส่ที่อยู่สุดท้ายในการตั้งค่าแป้นพิมพ์ › บริการ AI"
+"The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.": "บริการ AI เปลี่ยนเส้นทางไปที่อยู่อื่น ใส่ที่อยู่สุดท้ายในการตั้งค่าแป้นพิมพ์ › บริการ AI",
+"Kazakh Layout": "เลย์เอาต์คาซัค",
+"Kazakh letters on their own top row, or on hold popups of the Russian keys": "ตัวอักษรคาซัคในแถวบนสุดแยกต่างหาก หรือกดค้างที่ปุ่มรัสเซีย",
+"Compact": "กะทัดรัด",
+"Dedicated Row": "แถวแยก"
 }

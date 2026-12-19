@@ -799,3 +799,7 @@ Fehlertyp: {0}
 Anbietermeldung: {0}
 Anfrage-ID: {0}
 Der KI-Dienst hat auf eine andere Adresse umgeleitet. Trage die endgültige Adresse in Tastatur-Einstellungen › KI-Dienst ein.
+Kasachische Tastatur
+Kasachische Buchstaben in einer eigenen oberen Reihe oder beim Halten der russischen Tasten
+Kompakt
+Eigene Reihe
