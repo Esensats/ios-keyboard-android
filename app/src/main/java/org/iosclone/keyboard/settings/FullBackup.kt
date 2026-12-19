@@ -29,7 +29,7 @@ object FullBackup {
     const val FILE_NAME = "iOSKeyboard-backup.json"
     private val PREF_FILES = listOf("ios_keyboard_prefs", "ios_text_replacements", "ios_keyboard_learning")
     /** API keys never leave the phone, in backups or anywhere else. */
-    val SECRETS = setOf("gemini_api_key", "custom_ai_key")
+    val SECRETS = setOf("gemini_api_key", "custom_ai_key", "custom_ai_headers", "custom_ai_extra_json")
 
     fun export(context: Context): JSONObject {
         val root = JSONObject()

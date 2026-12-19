@@ -749,3 +749,53 @@ Tall og symboler er nå på bokstavtastene
 Popup-forsinkelse
 Prediktive tastetrykk
 Bruk ordet du skriver, til å gjette en bokstav mellom taster
+Avansert
+Test tilkobling
+Sender en kort testmelding, aldri teksten din, for å sjekke adresse, nøkkel, modell og headere
+Tester…
+Angi serveradresse og modell først.
+Serveren svarte (HTTP {0}). Adresse, autentisering (ved behov), modell og svarslesing fungerer.
+Egendefinerte headere
+Ekstra forespørselshoveder, f.eks. en sesjons-ID fra leverandøren. Verdier skjules og holdes utenfor feil og sikkerhetskopier
+Temperatur
+La stå tom for å utelate. Standard: 0.3
+Et tall fra 0 til 2, eller la stå tom for å utelate. Standard: 0.3.
+Bruk et tall fra 0 til 2, eller la stå tom.
+Maks utdatatokens
+La stå tom for å utelate
+Et heltall over 0, eller la stå tom for å utelate.
+Bruk et heltall over 0, eller la stå tom.
+Resonneringsinnsats
+Lav
+Høy
+Leverandørens JSON-felt
+Legg til felt leverandøren din trenger, som JSON-objekt
+Tilkoblingstidsgrense
+Sekunder å vente på at serveren svarer på en ny tilkobling (1 til 300).
+Bruk et tall fra 1 til 300 sekunder.
+Lesetidsgrense
+Nyttig for trege lokale modeller eller lang resonnering
+Sekunder å vente på svaret etter tilkobling (1 til 300).
+Headerverdier skjules og er aldri med i feil eller sikkerhetskopier.
+Ingen egendefinerte headere.
+Headernavn
+La stå tom for å beholde den lagrede verdien
+Headerverdi
+Headernavn kan bruke bokstaver, tall og bindestreker.
+Skriv inn en headerverdi.
+Headerverdier må være på én linje.
+Bruk et JSON-objekt, f.eks. {"seed": 7}. La stå tom for å fjerne det.
+Det er ikke et JSON-objekt.
+Tilkoblingen fungerer
+Tilkoblingen mislyktes
+Skjul detaljer
+Vis detaljer
+Kopier detaljer
+AI-tilkoblingsdetaljer
+HTTP-status: {0}
+Endepunkt: {0}
+Modell: {0}
+Feiltype: {0}
+Leverandørmelding: {0}
+Forespørsels-ID: {0}
+AI-tjenesten omdirigerte til en annen adresse. Legg inn slutadressen i Tastaturinnstillinger › AI-tjeneste.

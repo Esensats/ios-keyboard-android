@@ -749,3 +749,53 @@ Les chiffres et symboles sont maintenant sur les lettres
 Délai des bulles
 Touches prédictives
 Utilise le mot en cours de saisie pour deviner une lettre entre deux touches
+Avancé
+Tester la connexion
+Envoie un court message de test, jamais votre texte, pour vérifier l'adresse, la clé, le modèle et les en-têtes
+Test en cours…
+Indiquez d'abord l'adresse du serveur et le modèle.
+Le serveur a répondu (HTTP {0}). L'adresse, l'authentification (si nécessaire), le modèle et l'analyse de la réponse fonctionnent.
+En-têtes personnalisés
+En-têtes de requête supplémentaires, p. ex. un ID de session du fournisseur. Les valeurs sont masquées et exclues des erreurs et des sauvegardes
+Température
+Laissez vide pour l'omettre. Par défaut : 0.3
+Un nombre de 0 à 2, ou laissez vide pour l'omettre. Par défaut : 0.3.
+Utilisez un nombre de 0 à 2, ou laissez vide.
+Jetons de sortie max.
+Laissez vide pour l'omettre
+Un nombre entier supérieur à 0, ou laissez vide pour l'omettre.
+Utilisez un nombre entier supérieur à 0, ou laissez vide.
+Effort de raisonnement
+Faible
+Élevé
+Champs JSON du fournisseur
+Ajoutez les champs demandés par votre fournisseur, sous forme d'objet JSON
+Délai de connexion
+Secondes d'attente pour qu'un serveur accepte une nouvelle connexion (1 à 300).
+Utilisez un nombre de 1 à 300 secondes.
+Délai de lecture
+Utile pour les modèles locaux lents ou un raisonnement long
+Secondes d'attente de la réponse après la connexion (1 à 300).
+Les valeurs des en-têtes sont masquées et n'apparaissent jamais dans les erreurs ni les sauvegardes.
+Aucun en-tête personnalisé.
+Nom de l'en-tête
+Laissez vide pour conserver la valeur enregistrée
+Valeur de l'en-tête
+Les noms d'en-tête peuvent contenir lettres, chiffres et tirets.
+Saisissez une valeur d'en-tête.
+Les valeurs d'en-tête doivent tenir sur une ligne.
+Utilisez un objet JSON, p. ex. {"seed": 7}. Laissez vide pour le supprimer.
+Ce n'est pas un objet JSON.
+Connexion réussie
+Échec de la connexion
+Masquer les détails
+Afficher les détails
+Copier les détails
+Détails de connexion IA
+Statut HTTP : {0}
+Point de terminaison : {0}
+Modèle : {0}
+Type d'erreur : {0}
+Message du fournisseur : {0}
+ID de requête : {0}
+Le service d'IA a redirigé vers une autre adresse. Indiquez l'adresse finale dans Réglages du clavier › Service d'IA.

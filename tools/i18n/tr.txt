@@ -749,3 +749,53 @@ Sayılar ve semboller artık harf tuşlarında
 Açılır pencere gecikmesi
 Tahminli tuş dokunuşları
 Yazdığınız kelimeyi kullanarak tuşlar arasındaki harfi tahmin edin
+Gelişmiş
+Bağlantıyı test et
+Adres, anahtar, model ve başlıkları denetlemek için kısa bir test mesajı gönderir, asla sizin metninizi değil
+Test ediliyor…
+Önce sunucu adresini ve modeli ayarlayın.
+Sunucu yanıt verdi (HTTP {0}). Adres, kimlik doğrulama (gerekirse), model ve yanıt ayrıştırma çalışıyor.
+Özel başlıklar
+Sağlayıcı oturum kimliği gibi ek istek başlıkları. Değerler gizlenir; hatalara ve yedeklere eklenmez
+Sıcaklık
+Hariç tutmak için boş bırakın. Varsayılan: 0.3
+0 ile 2 arasında bir sayı veya hariç tutmak için boş bırakın. Varsayılan: 0.3.
+0 ile 2 arasında bir sayı kullanın veya boş bırakın.
+Maks. çıktı belirteci
+Hariç tutmak için boş bırakın
+0'dan büyük bir tam sayı veya hariç tutmak için boş bırakın.
+0'dan büyük bir tam sayı kullanın veya boş bırakın.
+Akıl yürütme çabası
+Düşük
+Yüksek
+Sağlayıcı JSON alanları
+Sağlayıcınızın gerektirdiği alanları JSON nesnesi olarak ekleyin
+Bağlantı zaman aşımı
+Sunucunun yeni bağlantıya yanıt vermesi için beklenecek saniye (1–300).
+1 ile 300 saniye arasında bir sayı kullanın.
+Okuma zaman aşımı
+Yavaş yerel modeller veya uzun akıl yürütme için yararlı
+Bağlandıktan sonra yanıt için beklenecek saniye (1–300).
+Başlık değerleri gizlenir ve hatalara veya yedeklere asla dahil edilmez.
+Özel başlık yok.
+Başlık adı
+Kayıtlı değeri korumak için boş bırakın
+Başlık değeri
+Başlık adları harf, rakam ve tire içerebilir.
+Bir başlık değeri girin.
+Başlık değerleri tek satır olmalıdır.
+JSON nesnesi kullanın, örn. {"seed": 7}. Kaldırmak için boş bırakın.
+Bu bir JSON nesnesi değil.
+Bağlantı çalışıyor
+Bağlantı başarısız
+Ayrıntıları gizle
+Ayrıntıları göster
+Ayrıntıları kopyala
+AI bağlantı ayrıntıları
+HTTP durumu: {0}
+Uç nokta: {0}
+Model: {0}
+Hata türü: {0}
+Sağlayıcı mesajı: {0}
+İstek kimliği: {0}
+AI hizmeti başka bir adrese yönlendirdi. Son adresi Klavye Ayarları › AI Hizmeti bölümüne girin.

@@ -749,3 +749,53 @@ Números e símbolos agora estão nas letras
 Atraso dos pop-ups
 Toques preditivos nas teclas
 Use a palavra que está a escrever para adivinhar uma letra entre teclas
+Avançado
+Testar ligação
+Envia uma mensagem de teste curta, nunca o seu texto, para verificar o endereço, a chave, o modelo e os cabeçalhos
+A testar…
+Defina primeiro o endereço do servidor e o modelo.
+O servidor respondeu (HTTP {0}). O endereço, a autenticação (se necessária), o modelo e a leitura da resposta funcionam.
+Cabeçalhos personalizados
+Cabeçalhos de pedido extras, p. ex. um ID de sessão do fornecedor. Os valores ficam ocultos e fora de erros e cópias de segurança
+Temperatura
+Deixe vazio para omitir. Predefinição: 0.3
+Um número de 0 a 2, ou deixe vazio para omitir. Predefinição: 0.3.
+Use um número de 0 a 2, ou deixe vazio.
+Tokens de saída máx.
+Deixe vazio para omitir
+Um número inteiro acima de 0, ou deixe vazio para omitir.
+Use um número inteiro acima de 0, ou deixe vazio.
+Esforço de raciocínio
+Baixo
+Alto
+Campos JSON do fornecedor
+Adicione campos exigidos pelo fornecedor, como objeto JSON
+Tempo limite de ligação
+Segundos à espera de uma nova ligação ao servidor (1 a 300).
+Use um número de 1 a 300 segundos.
+Tempo limite de leitura
+Útil para modelos locais lentos ou raciocínio longo
+Segundos à espera da resposta depois de ligar (1 a 300).
+Os valores dos cabeçalhos ficam ocultos e nunca aparecem em erros ou cópias de segurança.
+Sem cabeçalhos personalizados.
+Nome do cabeçalho
+Deixe vazio para manter o valor guardado
+Valor do cabeçalho
+Os nomes podem usar letras, números e hífens.
+Introduza um valor de cabeçalho.
+Os valores de cabeçalho devem ocupar uma linha.
+Use um objeto JSON, p. ex. {"seed": 7}. Deixe vazio para remover.
+Isso não é um objeto JSON.
+Ligação bem-sucedida
+Falha na ligação
+Ocultar detalhes
+Mostrar detalhes
+Copiar detalhes
+Detalhes da ligação de IA
+Estado HTTP: {0}
+Ponto final: {0}
+Modelo: {0}
+Tipo de erro: {0}
+Mensagem do fornecedor: {0}
+ID do pedido: {0}
+O serviço de IA redirecionou para outro endereço. Coloque o endereço final em Definições do teclado › Serviço de IA.

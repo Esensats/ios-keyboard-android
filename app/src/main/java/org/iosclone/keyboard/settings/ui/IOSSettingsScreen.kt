@@ -225,7 +225,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     val modelScope = androidx.compose.runtime.rememberCoroutineScope()
     var loadingModels by remember { mutableStateOf<String?>(null) }
     /** Loads the models this key can use and shows them; typing a name stays possible. */
-    fun pickModel(provider: String, key: String, url: String, current: String, onPick: (String) -> Unit) {
+    fun pickModel(provider: String, key: String, url: String, current: String, options: org.iosclone.keyboard.writingtools.AiRequestOptions = org.iosclone.keyboard.writingtools.AiRequestOptions(), onPick: (String) -> Unit) {
         fun typeIt(reason: String?) {
             alertSpec = IOSAlertSpec(
                 title = "Model",
@@ -238,7 +238,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
         if (loadingModels != null) return
         loadingModels = provider
         modelScope.launch {
-            val r = org.iosclone.keyboard.writingtools.GeminiWritingToolsClient(context).listModels(provider, key, url)
+            val r = org.iosclone.keyboard.writingtools.GeminiWritingToolsClient(context).listModels(provider, key, url, options)
             loadingModels = null
             r.onSuccess { models ->
                 val list = models.take(300)
@@ -994,8 +994,8 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                                     val keepUrl = p.localPort != null && customUrl.contains(":${p.localPort}")
                                     if (!keepUrl) prefs.customAiBaseUrl = p.baseUrl
                                     if (p.model.isNotBlank() || p.id == "other" || p.id == "lmstudio") prefs.customAiModel = p.model
-                                    // A key belongs to one service: don't send it to another.
-                                    prefs.customAiKey = ""
+                                    // A key, headers and provider fields belong to one service: don't send them to another.
+                                    prefs.clearCustomAiCredentials()
                                     prefs.aiPreset = p.id
                                 }
                                 aiPreset = p
@@ -1034,7 +1034,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                         title = "Model",
                         trailingText = if (loadingModels == "custom") "Loading models…" else customModel.ifBlank { "Not Set" },
                         onClick = {
-                            pickModel("custom", prefs.customAiKey, prefs.customAiBaseUrl, customModel) { v ->
+                            pickModel("custom", prefs.customAiKey, prefs.customAiBaseUrl, customModel, prefs.customAiRequestOptions()) { v ->
                                 prefs.customAiModel = v; customModel = prefs.customAiModel
                             }
                         }
@@ -1143,6 +1143,13 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     },
                     showDivider = false
                 )
+            }
+
+            if (aiProvider == "custom") {
+                // Fresh state after switching services: credentials were cleared for the new service.
+                androidx.compose.runtime.key(aiPreset.id) {
+                    CustomAiAdvancedSection(prefs, dialogs)
+                }
             }
 
             PrivacySection(prefs)

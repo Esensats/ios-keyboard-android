@@ -749,3 +749,53 @@ Tal og symboler er nu på bogstavtasterne
 Popup-forsinkelse
 Forudsigende tasteberøringer
 Brug ordet, du skriver, til at gætte et bogstav mellem tasterne
+Avanceret
+Test forbindelse
+Sender en kort testbesked, aldrig din tekst, for at kontrollere adresse, nøgle, model og headere
+Tester…
+Angiv først serveradresse og model.
+Serveren svarede (HTTP {0}). Adresse, godkendelse (hvis nødvendig), model og svarlæsning virker.
+Tilpassede headere
+Ekstra anmodningsheadere, f.eks. et sessions-ID fra udbyderen. Værdier skjules og holdes ude af fejl og sikkerhedskopier
+Temperatur
+Lad være tom for at udelade. Standard: 0.3
+Et tal fra 0 til 2, eller lad være tom for at udelade. Standard: 0.3.
+Brug et tal fra 0 til 2, eller lad være tom.
+Maks. output-tokens
+Lad være tom for at udelade
+Et helt tal over 0, eller lad være tom for at udelade.
+Brug et helt tal over 0, eller lad være tom.
+Ræsonneringsindsats
+Lav
+Høj
+Udbyderens JSON-felter
+Tilføj felter, som din udbyder kræver, som JSON-objekt
+Forbindelses-timeout
+Sekunder at vente på, at serveren svarer på en ny forbindelse (1 til 300).
+Brug et tal fra 1 til 300 sekunder.
+Læse-timeout
+Nyttigt til langsomme lokale modeller eller lang ræsonnering
+Sekunder at vente på svaret efter forbindelse (1 til 300).
+Header-værdier skjules og er aldrig med i fejl eller sikkerhedskopier.
+Ingen tilpassede headere.
+Header-navn
+Lad være tom for at beholde den gemte værdi
+Header-værdi
+Header-navne kan bruge bogstaver, tal og bindestreger.
+Indtast en header-værdi.
+Header-værdier skal være på én linje.
+Brug et JSON-objekt, f.eks. {"seed": 7}. Lad være tom for at fjerne det.
+Det er ikke et JSON-objekt.
+Forbindelsen virker
+Forbindelsen mislykkedes
+Skjul detaljer
+Vis detaljer
+Kopiér detaljer
+AI-forbindelsesdetaljer
+HTTP-status: {0}
+Endepunkt: {0}
+Model: {0}
+Fejltype: {0}
+Udbyderens besked: {0}
+Anmodnings-ID: {0}
+AI-tjenesten omdirigerede til en anden adresse. Angiv slutadressen i Tastaturindstillinger › AI-tjeneste.

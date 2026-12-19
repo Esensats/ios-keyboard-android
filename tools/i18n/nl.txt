@@ -749,3 +749,53 @@ Cijfers en symbolen staan nu op de lettertoetsen
 Pop-upvertraging
 Voorspellende toetsaanslagen
 Gebruik het woord dat je typt om een letter tussen toetsen te raden
+Geavanceerd
+Verbinding testen
+Stuurt een kort testbericht, nooit je tekst, om adres, sleutel, model en headers te controleren
+Bezig met testen…
+Stel eerst het serveradres en model in.
+De server antwoordde (HTTP {0}). Adres, aanmelding (indien nodig), model en het lezen van het antwoord werken.
+Aangepaste headers
+Extra requestheaders, bijv. een sessie-ID van de provider. Waarden worden verborgen en blijven buiten fouten en back-ups
+Temperatuur
+Laat leeg om weg te laten. Standaard: 0.3
+Een getal van 0 tot 2, of laat leeg om weg te laten. Standaard: 0.3.
+Gebruik een getal van 0 tot 2, of laat leeg.
+Max. uitvoertokens
+Laat leeg om weg te laten
+Een geheel getal boven 0, of laat leeg om weg te laten.
+Gebruik een geheel getal boven 0, of laat leeg.
+Denkinspanning
+Laag
+Hoog
+JSON-velden van provider
+Voeg velden toe die je provider nodig heeft, als JSON-object
+Verbindingstime-out
+Seconden om te wachten op een nieuwe serververbinding (1 tot 300).
+Gebruik een getal van 1 tot 300 seconden.
+Leestime-out
+Handig voor langzame lokale modellen of lang redeneren
+Seconden om na het verbinden op het antwoord te wachten (1 tot 300).
+Headerwaarden worden verborgen en staan nooit in fouten of back-ups.
+Geen aangepaste headers.
+Headernaam
+Laat leeg om de opgeslagen waarde te houden
+Headerwaarde
+Headernamen mogen letters, cijfers en streepjes bevatten.
+Voer een headerwaarde in.
+Headerwaarden moeten op één regel staan.
+Gebruik een JSON-object, bijv. {"seed": 7}. Laat leeg om het te verwijderen.
+Dat is geen JSON-object.
+Verbinding werkt
+Verbinding mislukt
+Details verbergen
+Details tonen
+Details kopiëren
+AI-verbindingsdetails
+HTTP-status: {0}
+Eindpunt: {0}
+Model: {0}
+Fouttype: {0}
+Bericht van provider: {0}
+Request-ID: {0}
+De AI-dienst verwees naar een ander adres. Zet het uiteindelijke adres in Toetsenbordinstellingen › AI-dienst.
