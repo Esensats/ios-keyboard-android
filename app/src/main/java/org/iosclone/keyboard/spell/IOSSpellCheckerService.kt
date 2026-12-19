@@ -5,6 +5,9 @@ import android.view.textservice.SentenceSuggestionsInfo
 import android.view.textservice.SuggestionsInfo
 import android.view.textservice.TextInfo
 import org.iosclone.keyboard.dictionary.DictionaryEngine
+import org.iosclone.keyboard.dictionary.ImportedDictionaries
+import org.iosclone.keyboard.layout.LanguageLayout
+import org.iosclone.keyboard.settings.Packs
 
 /**
  * System spell checker (Settings › Spell checker): apps underline misspelled words in
@@ -16,15 +19,32 @@ class IOSSpellCheckerService : SpellCheckerService() {
 
     private inner class IOSSession : Session() {
         private var own: DictionaryEngine? = null
-        private var wanted = org.iosclone.keyboard.layout.LanguageLayout.QWERTY
+        /** Language to check, or null when the session's locale has no keyboard layout. */
+        private var wanted: LanguageLayout? = null
+        private var dictionaryChecked = false
+        private var dictionaryAvailable = false
 
         override fun onClose() { own = null }
 
         override fun onCreate() {
             // The language the app asks for (its text's locale), not the keyboard's current one.
-            wanted = try {
-                org.iosclone.keyboard.layout.LanguageLayout.fromLocale(locale ?: "en").takeIf { it.isLatin } ?: org.iosclone.keyboard.layout.LanguageLayout.QWERTY
-            } catch (_: Throwable) { org.iosclone.keyboard.layout.LanguageLayout.QWERTY }
+            // A missing locale falls back to English. Unknown locales and layouts without a
+            // word list (Hindi, CJK, Thai…) must not fall back to English: that would
+            // underline every word in red.
+            val requested = try { locale } catch (_: Throwable) { null }
+            wanted = if (requested.isNullOrBlank()) LanguageLayout.QWERTY
+                else IOSSpellCheckerService.layoutForLocale(requested)
+        }
+
+        /** True when there is a word list for [layout]: built in, downloaded or imported. */
+        private fun hasDictionary(layout: LanguageLayout): Boolean {
+            if (dictionaryChecked) return dictionaryAvailable
+            val file = DictionaryEngine.wordListFor(layout)
+            val result = (file != null && Packs.isAvailable(this@IOSSpellCheckerService, "dictionaries/$file")) ||
+                (ImportedDictionaries.canImport(layout) && ImportedDictionaries.has(this@IOSSpellCheckerService, layout))
+            dictionaryAvailable = result
+            dictionaryChecked = true
+            return result
         }
 
         /**
@@ -33,10 +53,11 @@ class IOSSpellCheckerService : SpellCheckerService() {
          * thread) for it to load: answering "correct" while loading would be remembered by
          * the app, and those typos would never be underlined.
          */
-        private val engine: DictionaryEngine get() {
+        private fun engineFor(layout: LanguageLayout): DictionaryEngine {
             val shared = DictionaryEngine.shared(this@IOSSpellCheckerService)
-            val e = if (shared.currentLanguage == wanted) shared
-                else own ?: DictionaryEngine(this@IOSSpellCheckerService).also { it.setLanguage(wanted); own = it }
+            val e = if (shared.currentLanguage == layout) shared
+                else own?.takeIf { it.currentLanguage == layout }
+                    ?: DictionaryEngine(this@IOSSpellCheckerService).also { it.setLanguage(layout); own = it }
             val until = System.currentTimeMillis() + loadWaitMs
             while (!e.isReady && System.currentTimeMillis() < until) Thread.sleep(25)
             return e
@@ -56,21 +77,32 @@ class IOSSpellCheckerService : SpellCheckerService() {
             }.toTypedArray()
 
         fun check(word: String, limit: Int, cookie: Int, seq: Int): SuggestionsInfo {
-            val engine = engine
+            val layout = wanted ?: return accepted(cookie, seq)
             val w = word.trim()
-            // Not loaded yet, numbers, very short words, names written with a capital: don't flag.
-            if (!engine.isReady || w.length < 2 || w.any { it.isDigit() } || !w.all { it.isLetter() || it == '\'' } ||
-                engine.isKnownWord(w) || engine.properForm(w) != null || (w[0].isUpperCase() && w.drop(1).any { it.isLowerCase() } && engine.isKnownWord(w.lowercase()))
-            ) return SuggestionsInfo(SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY, emptyArray(), cookie, seq)
+            // No dictionary for this language, numbers, very short words, names written with
+            // a capital: don't flag.
+            if (w.length < 2 || w.any { it.isDigit() } || !w.all { it.isLetter() || it == '\'' } || !hasDictionary(layout))
+                return accepted(cookie, seq)
+            val engine = engineFor(layout)
+            if (!engine.isReady || engine.isKnownWord(w) || engine.properForm(w) != null ||
+                (w[0].isUpperCase() && w.drop(1).any { it.isLowerCase() } && engine.isKnownWord(w.lowercase()))
+            ) return accepted(cookie, seq)
             val fixes = engine.getFuzzySuggestions(w, limit.coerceIn(1, 5)).toTypedArray()
             val attrs = SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO or (if (fixes.isNotEmpty()) SuggestionsInfo.RESULT_ATTR_HAS_RECOMMENDED_SUGGESTIONS else 0)
             return SuggestionsInfo(attrs, fixes, cookie, seq)
         }
+
+        private fun accepted(cookie: Int, seq: Int) =
+            SuggestionsInfo(SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY, emptyArray(), cookie, seq)
     }
 
     companion object {
         /** How long a check may wait for the dictionary to load (tests on a busy machine wait longer). */
         @Volatile var loadWaitMs = 10_000L
         private val WORD = Regex("""[\p{L}']+""")
+
+        /** The keyboard layout for a spell-checker locale, or null when we have no layout for it. */
+        internal fun layoutForLocale(locale: String): LanguageLayout? =
+            LanguageLayout.fromLocaleOrNull(locale)
     }
 }

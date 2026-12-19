@@ -2,12 +2,26 @@
 <spell-checker xmlns:android="http://schemas.android.com/apk/res/android"
     android:label="@string/ime_name"
     android:settingsActivity="org.iosclone.keyboard.settings.SettingsActivity">
-    <subtype android:label="@string/ime_name" android:subtypeLocale="en_US" />
-    <subtype android:label="@string/ime_name" android:subtypeLocale="en_GB" />
-    <subtype android:label="@string/ime_name" android:subtypeLocale="es" />
-    <subtype android:label="@string/ime_name" android:subtypeLocale="fr" />
-    <subtype android:label="@string/ime_name" android:subtypeLocale="de" />
-    <subtype android:label="@string/ime_name" android:subtypeLocale="it" />
-    <subtype android:label="@string/ime_name" android:subtypeLocale="pt" />
-    <subtype android:label="@string/ime_name" android:subtypeLocale="nl" />
+    <subtype android:label="@string/subtype_en_us" android:subtypeLocale="en_US" />
+    <subtype android:label="@string/subtype_en_gb" android:subtypeLocale="en_GB" />
+    <subtype android:label="@string/subtype_es_es" android:subtypeLocale="es_ES" />
+    <subtype android:label="@string/subtype_fr_fr" android:subtypeLocale="fr_FR" />
+    <subtype android:label="@string/subtype_de_de" android:subtypeLocale="de_DE" />
+    <subtype android:label="@string/subtype_it_it" android:subtypeLocale="it_IT" />
+    <subtype android:label="@string/subtype_pt_br" android:subtypeLocale="pt_BR" />
+    <subtype android:label="@string/subtype_nl_nl" android:subtypeLocale="nl_NL" />
+    <subtype android:label="@string/subtype_pl_pl" android:subtypeLocale="pl_PL" />
+    <subtype android:label="@string/subtype_sv_se" android:subtypeLocale="sv_SE" />
+    <subtype android:label="@string/subtype_nb_no" android:subtypeLocale="nb_NO" />
+    <subtype android:label="@string/subtype_da_dk" android:subtypeLocale="da_DK" />
+    <subtype android:label="@string/subtype_tr_tr" android:subtypeLocale="tr_TR" />
+    <subtype android:label="@string/subtype_id_id" android:subtypeLocale="id_ID" />
+    <subtype android:label="@string/subtype_ru_ru" android:subtypeLocale="ru_RU" />
+    <subtype android:label="@string/subtype_uk_ua" android:subtypeLocale="uk_UA" />
+    <subtype android:label="@string/subtype_ar" android:subtypeLocale="ar" />
+    <subtype android:label="@string/subtype_hi_in" android:subtypeLocale="hi_IN" />
+    <subtype android:label="@string/subtype_zh_cn" android:subtypeLocale="zh_CN" />
+    <subtype android:label="@string/subtype_ja_jp" android:subtypeLocale="ja_JP" />
+    <subtype android:label="@string/subtype_ko_kr" android:subtypeLocale="ko_KR" />
+    <subtype android:label="@string/subtype_th_th" android:subtypeLocale="th_TH" />
 </spell-checker>

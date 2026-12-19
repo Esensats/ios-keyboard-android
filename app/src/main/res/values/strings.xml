@@ -6,11 +6,27 @@
 
     <!-- Subtypes -->
     <string name="subtype_en_us">English (US)</string>
+    <string name="subtype_en_gb">English (UK)</string>
     <string name="subtype_es_es">Spanish (Español)</string>
     <string name="subtype_fr_fr">French (Français)</string>
     <string name="subtype_de_de">German (Deutsch)</string>
+    <string name="subtype_it_it">Italian (Italiano)</string>
+    <string name="subtype_pt_br">Portuguese (Português)</string>
+    <string name="subtype_nl_nl">Dutch (Nederlands)</string>
+    <string name="subtype_pl_pl">Polish (Polski)</string>
+    <string name="subtype_sv_se">Swedish (Svenska)</string>
+    <string name="subtype_nb_no">Norwegian (Norsk)</string>
+    <string name="subtype_da_dk">Danish (Dansk)</string>
+    <string name="subtype_tr_tr">Turkish (Türkçe)</string>
+    <string name="subtype_id_id">Indonesian (Bahasa Indonesia)</string>
     <string name="subtype_ru_ru">Russian (Русский)</string>
+    <string name="subtype_uk_ua">Ukrainian (Українська)</string>
     <string name="subtype_ar">Arabic (العربية)</string>
+    <string name="subtype_hi_in">Hindi (हिन्दी)</string>
+    <string name="subtype_zh_cn">Chinese (Pinyin)</string>
+    <string name="subtype_ja_jp">Japanese (Romaji)</string>
+    <string name="subtype_ko_kr">Korean (한국어)</string>
+    <string name="subtype_th_th">Thai (ไทย)</string>
 
     <!-- Settings Sections -->
     <string name="section_activation">Activation</string>
