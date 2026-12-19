@@ -28,6 +28,9 @@ class KeyboardLayout(
     /** Two halves pushed to the screen edges (wide screens only). */
     var split: Boolean = false
 
+    /** Which arrangement of the language's keys this page uses (Kazakh dedicated row / compact). */
+    var variant: LayoutVariant = LayoutVariant.DEFAULT
+
     /** Vertical gap between key rows, in dp (set by the view per device class). */
     var rowGapDp: Float = 11f
 
@@ -159,7 +162,7 @@ class KeyboardLayout(
         keyArea.set(effLeft, topPadding, effLeft + effWidth, keysBottom)
 
         var y = topPadding
-        val hasNumberRow = rows.size >= 5
+        val hasNumberRow = isNumberRow(rows.firstOrNull())
         if (split) {
             val halfWidth = minOf(viewWidth * 0.36f, 340f * density)
             val leftX = sideMargin
@@ -177,7 +180,12 @@ class KeyboardLayout(
         } else {
             val rowWidth = effWidth - sideMargin * 2
             val x0 = effLeft + sideMargin
-            val standardCols = maxOf(10, rows[if (hasNumberRow) 1 else 0].size)
+            // Width reference: the widest letter row (not the number row, not the bottom row).
+            val widest = rows.dropLast(1)
+                .filter { row -> !(hasNumberRow && row === rows.first()) }
+                .filter { row -> row.any { it.keyType == KeyType.CHARACTER && it.label.length == 1 && it.label[0].isLetter() } }
+                .maxOfOrNull { row -> row.count { it.keyType == KeyType.CHARACTER } } ?: 10
+            val standardCols = maxOf(10, widest)
             val base = (rowWidth - gap * (standardCols - 1)) / standardCols
             for ((i, row) in rows.withIndex()) {
                 if (row.isEmpty()) continue
@@ -213,9 +221,28 @@ class KeyboardLayout(
         layoutMenuKeyDefinition.bounds.set(layoutMenuButtonBounds); layoutMenuKeyDefinition.touchBounds.set(layoutMenuButtonBounds)
     }
 
+    private fun isNumberRow(row: List<KeyDefinition>?): Boolean =
+        !row.isNullOrEmpty() && row.all { it.keyType == KeyType.CHARACTER && it.label.length == 1 && it.label[0].isDigit() }
+
+    /**
+     * Row roles: 1 = full-width key row, 2 = centred second letter row, 3 = shift/delete
+     * row, 4 = bottom row. Four-row letter keyboards (Thai, dedicated Kazakh) put their
+     * extra row above the standard top row.
+     */
     private fun logicalRowType(index: Int, hasNumberRow: Boolean): Int {
-        val i = if (hasNumberRow) index else index + 1
-        return if (index == rows.lastIndex) 4 else i.coerceAtMost(3)
+        val last = rows.lastIndex
+        if (index == last) return 4
+        if (hasNumberRow && index == 0) return 1
+        val row = rows[index]
+        // The last letter row carries shift or delete.
+        if (index == last - 1) {
+            val first = row.firstOrNull()?.keyType
+            val lastKey = row.lastOrNull()?.keyType
+            return if (first == KeyType.CHARACTER && lastKey == KeyType.CHARACTER) 2 else 3
+        }
+        val shiftRow = rows.indexOfFirst { r -> r.firstOrNull()?.keyType == KeyType.SHIFT || r.lastOrNull()?.keyType == KeyType.DELETE }
+        val secondLetterRow = if (shiftRow > 0) shiftRow - 1 else last - 2
+        return if (index == secondLetterRow) 2 else 1
     }
 
     private fun placeRow(
@@ -374,7 +401,19 @@ class KeyboardLayout(
         )
         if (key.keyType == KeyType.CHARACTER && key.label.length == 1) {
             val ch = key.label[0].lowercaseChar()
-            keyMatrix[ch] = org.iosclone.keyboard.dictionary.KeyCenter(left + (width / 2f), top + (height / 2f))
+            val center = org.iosclone.keyboard.dictionary.KeyCenter(left + (width / 2f), top + (height / 2f))
+            keyMatrix[ch] = center
+            // Kazakh long-press letters sit on their parent key for glide typing: their
+            // paths use the parent key's position. Other keyboards keep only their real
+            // keys in the matrix (test/typo neighbour lookups rely on that).
+            if (language == LanguageLayout.KAZAKH) {
+                for (a in key.accents) {
+                    if (a.length == 1 && a[0].isLetter()) {
+                        val ac = a[0].lowercaseChar()
+                        if (ac !in keyMatrix) keyMatrix[ac] = center
+                    }
+                }
+            }
         }
     }
 

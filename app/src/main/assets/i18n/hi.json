@@ -747,5 +747,9 @@
 "Numbers & Symbols on Letters": "अक्षरों पर नंबर और प्रतीक",
 "One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms": "एक टैप: 1–0 के लिए q–p और @ # & ( ) ! ? जैसे प्रतीकों के लिए बाकी अक्षर दबाकर रखें, 200 ms में पॉपअप",
 "Numbers and symbols are now on the letter keys": "नंबर और प्रतीक अब अक्षर कुंजियों पर हैं",
-"Popup Delay": "पॉपअप देरी"
+"Popup Delay": "पॉपअप देरी",
+"Kazakh Layout": "कज़ाख़ लेआउट",
+"Kazakh letters on their own top row, or on hold popups of the Russian keys": "कज़ाख़ अक्षर अलग ऊपरी पंक्ति में या रूसी कुंजियों को दबाकर",
+"Compact": "संक्षिप्त",
+"Dedicated Row": "अलग पंक्ति"
 }

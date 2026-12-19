@@ -37,7 +37,7 @@ class DictionaryEngine(private val context: Context) {
 
     private class LangData(
         val lexicon: SymSpellLexicon, val nextWords: NextWordModel, val trie: Trie,
-        private val glideList: Pair<Array<String>, LongArray>?, val userWords: Map<String, Long>
+        val glideList: Pair<Array<String>, LongArray>?, val userWords: Map<String, Long>
     ) {
         /**
          * Language-model counts for autocorrect, by lexicon rank: the curated real-word
@@ -56,20 +56,20 @@ class DictionaryEngine(private val context: Context) {
         /**
          * Glide decoder, built on first swipe: the curated glide list (en_glide.txt, 90k
          * real words) where there is one, else the 40k most common lexicon words; plus
-         * the words the user has taught the keyboard.
+         * the words the user has taught the keyboard and, for Cyrillic keyboards, the
+         * other Cyrillic keyboards the user has enabled (mixed Russian/Kazakh swipes).
          */
         @Volatile var glideBuilt = false
-        val glide by lazy {
-            val d = if (glideList != null) org.iosclone.keyboard.gesture.GlideTypingDecoder(glideList.first, glideList.second, curated = true)
-            else {
-                val n = minOf(40_000, lexicon.size)
-                org.iosclone.keyboard.gesture.GlideTypingDecoder(lexicon.words.copyOf(n) as Array<String>, lexicon.counts.copyOf(n))
-            }
-            for ((w, c) in userWords) d.addWord(w, c)
-            glideBuilt = true
-            d
-        }
+        @Volatile var glide: org.iosclone.keyboard.gesture.GlideTypingDecoder? = null
+        @Volatile var glideExtraLanguages: Set<LanguageLayout> = emptySet()
     }
+
+    /** Words the user has taught the keyboard for [language] (user dictionary DB). */
+    private fun userWordsFor(language: LanguageLayout): Map<String, Long> = try {
+        userDb.getAllWordsForLanguage(language.name).associate { (w, f) ->
+            w.lowercase() to USER_WORD_COUNT * f.coerceAtLeast(1)
+        }
+    } catch (_: Exception) { emptyMap() }
 
     private val lock = Any()
     @Volatile private var data: LangData? = null
@@ -143,21 +143,32 @@ class DictionaryEngine(private val context: Context) {
      * light: word lists only (no correction index), 60k words each.
      */
     private val secondary = java.util.concurrent.ConcurrentHashMap<LanguageLayout, SymSpellLexicon>()
+    private val secondaryUserWords = java.util.concurrent.ConcurrentHashMap<LanguageLayout, Map<String, Long>>()
+    /** Correction indexes for secondary languages, built lazily only for spell-check suggestions. */
+    private val secondaryFuzzy = java.util.concurrent.ConcurrentHashMap<LanguageLayout, SymSpellLexicon>()
 
     fun setSecondaryLanguages(languages: Collection<LanguageLayout>) {
         val want = languages.filter { it != currentLanguage && fileFor(it) != null }.toSet()
-        secondary.keys.filter { it !in want }.forEach { secondary.remove(it) }
+        secondary.keys.filter { it !in want }.forEach {
+            secondary.remove(it); secondaryUserWords.remove(it); secondaryFuzzy.remove(it)
+        }
         for (lang in want) if (!secondary.containsKey(lang)) scope.launch {
             try {
                 val input = openDict(fileFor(lang)!!, reloadFor = lang) ?: return@launch
-                val lex = input.use { SymSpellLexicon.load(it, maxWords = 60_000, indexedWords = 0) }
+                val extra = userWordsFor(lang)
+                val lex = input.use { SymSpellLexicon.load(it, maxWords = 200_000, indexedWords = 0, extra = extra) }
+                secondaryUserWords[lang] = extra
                 secondary[lang] = lex
             } catch (e: Exception) { android.util.Log.w("DictionaryEngine", "No secondary dictionary for $lang", e) }
         }
     }
 
     private fun foldAccents(w: String): String =
-        java.text.Normalizer.normalize(w, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").replace('ı', 'i').replace('ł', 'l')
+        java.text.Normalizer.normalize(w, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+            .replace('ı', 'i').replace('ł', 'l')
+            // Kazakh-specific letters fold onto their Russian counterpart for "typed without them".
+            .replace('ә', 'а').replace('і', 'и').replace('ң', 'н').replace('ғ', 'г')
+            .replace('ү', 'у').replace('ұ', 'у').replace('қ', 'к').replace('ө', 'о').replace('һ', 'х')
 
     /** English names, places and brands as they're written ("york" → "York", "iphone" → "iPhone"). */
     private val properNouns = java.util.concurrent.ConcurrentHashMap<String, String>(16_000)
@@ -167,6 +178,7 @@ class DictionaryEngine(private val context: Context) {
 
     /** Tests: secondary dictionaries currently loaded. */
     fun secondaryLanguagesForTest(): Set<LanguageLayout> = secondary.keys.toSet()
+    fun isSecondaryLoaded(language: LanguageLayout): Boolean = secondary.containsKey(language)
 
     private fun knownInOtherLanguage(w: String): Boolean = secondary.values.any { it.contains(w) }
 
@@ -199,7 +211,7 @@ class DictionaryEngine(private val context: Context) {
         if (!sentenceData.containsKey(lang) && sentenceLoading.add(lang)) scope.launch {
             try {
                 val file = fileFor(lang) ?: return@launch
-                val lex = (openDict(file) ?: return@launch).use { SymSpellLexicon.load(it, maxWords = 100_000, indexedWords = 30_000) }
+                val lex = (openDict(file) ?: return@launch).use { SymSpellLexicon.load(it, maxWords = 200_000, indexedWords = 30_000, extra = userWordsFor(lang)) }
                 // Only the newest one is kept (memory).
                 sentenceData.keys.filter { it != lang }.forEach { sentenceData.remove(it) }
                 sentenceData[lang] = LangData(lex, NextWordModel.EMPTY, Trie(), null, emptyMap())
@@ -292,7 +304,58 @@ class DictionaryEngine(private val context: Context) {
     /** For benchmarks: words of the active lexicon, most frequent first. */
     fun lexiconWordsForTest(): Array<String> = data?.lexicon?.words ?: emptyArray()
 
-    fun glideDecoder(): org.iosclone.keyboard.gesture.GlideTypingDecoder? = data?.takeIf { dataLanguage == currentLanguage }?.glide
+    fun glideDecoder(): org.iosclone.keyboard.gesture.GlideTypingDecoder? {
+        val d = data?.takeIf { dataLanguage == currentLanguage } ?: return null
+        // Cyrillic keyboards share swipes too: Russian and Kazakh words use the same key layout.
+        val want = if (currentLanguage.isCyrillic) secondary.keys.filter { it.isCyrillic }.toSet() else emptySet()
+        d.glide?.takeIf { d.glideBuilt && d.glideExtraLanguages == want }?.let { return it }
+        synchronized(d) {
+            d.glide?.takeIf { d.glideBuilt && d.glideExtraLanguages == want }?.let { return it }
+            val built = buildGlide(d, want)
+            d.glide = built; d.glideExtraLanguages = want; d.glideBuilt = true
+            return built
+        }
+    }
+
+    private fun buildGlide(d: LangData, extraLanguages: Set<LanguageLayout>): org.iosclone.keyboard.gesture.GlideTypingDecoder {
+        val dec = if (d.glideList != null) {
+            org.iosclone.keyboard.gesture.GlideTypingDecoder(d.glideList.first, d.glideList.second, curated = true)
+        } else {
+            val ws = ArrayList<String>(50_000)
+            val cs = ArrayList<Long>(50_000)
+            val seen = HashSet<String>(50_000)
+            val n = minOf(40_000, d.lexicon.size)
+            for (i in 0 until n) {
+                val w = d.lexicon.words[i]
+                if (seen.add(w)) { ws += w; cs += d.lexicon.counts[i] }
+            }
+            // Top corpus count (ignore the user's learned words, which have their own scale).
+            var primaryTop = 1L
+            for (i in 0 until minOf(1000, d.lexicon.size)) {
+                if (d.lexicon.words[i] !in d.userWords) { primaryTop = d.lexicon.counts[i].coerceAtLeast(1); break }
+            }
+            for (lang in extraLanguages) {
+                val lex = secondary[lang] ?: continue
+                val extra = secondaryUserWords[lang] ?: emptyMap()
+                var top = 1L
+                for (i in 0 until minOf(1000, lex.size)) {
+                    if (lex.words[i] !in extra) { top = lex.counts[i].coerceAtLeast(1); break }
+                }
+                val denom = kotlin.math.ln(top.toDouble() + 1.0).coerceAtLeast(1e-6)
+                val m = minOf(20_000, lex.size)
+                for (i in 0 until m) {
+                    val w = lex.words[i]
+                    if (!seen.add(w)) continue
+                    val scaled = (primaryTop * kotlin.math.ln(lex.counts[i].toDouble() + 1.0) / denom).toLong().coerceAtLeast(1L)
+                    ws += w; cs += scaled
+                }
+            }
+            org.iosclone.keyboard.gesture.GlideTypingDecoder(ws.toTypedArray(), cs.toLongArray())
+        }
+        for ((w, c) in d.userWords) dec.addWord(w, c)
+        synchronized(lock) { for (w in learned.keys) dec.addWord(w, learned[w] ?: USER_WORD_COUNT) }
+        return dec
+    }
 
     /** How often each word follows [previousWord] (bigram counts), for ranking swipes. */
     fun glideContext(previousWord: String?): ((String) -> Long)? {
@@ -392,8 +455,13 @@ class DictionaryEngine(private val context: Context) {
             personalNext(previousWords, 20).forEach { if (it.length > lower.length && it.startsWith(lower)) pool += it }
             val ct = tu.copy(contextLambda = predictionTuning.completionLambda)
             val ranked = pool.map { it to languageScore(d, it, previousWords, ct) }.sortedByDescending { it.second }.take(4).map { it.first }
-            // Multilingual: the most likely completion from the user's other keyboards too.
-            val otherLex = secondary.values.mapNotNull { lx -> lx.completions(lower, limit = 1).firstOrNull()?.let { lx to it.term } }
+            // Multilingual: the most likely completion from the user's other keyboards too
+            // (including the active keyboard when the sentence switched to another language).
+            val otherLexes = buildList {
+                secondary.forEach { (lang, lx) -> if (otherData == null || lang != otherLanguage) add(lx) }
+                if (otherData != null && primary != null) add(primary.lexicon)
+            }
+            val otherLex = otherLexes.distinct().mapNotNull { lx -> lx.completions(lower, limit = 1).firstOrNull()?.let { lx to it.term } }
                 .minByOrNull { (lx, w) -> lx.rankOf(w) }
             val other = otherLex?.second
             // Put it first when it's more common in its language than our best guess is in ours.
@@ -421,7 +489,12 @@ class DictionaryEngine(private val context: Context) {
         if (known && !english && autocorrectEnabled && !ignored && learnedCount == null && lower.length >= 3) {
             val folded = foldAccents(lower)
             if (folded == lower) {
-                val need = if (rank >= 0) lex.counts[rank] * (if (lower.length <= 3) 100 else 20) else 1000L
+                // Kazakh letters are often left off ("салем" for "сәлем"); a valid shorter-looking
+                // word changes only when the Kazakh form is clearly more common, so ambiguous
+                // real words ("казак" / "қазақ") stay as typed.
+                val kazakhVariant = currentLanguage == LanguageLayout.KAZAKH || otherLanguage == LanguageLayout.KAZAKH
+                val factor = if (lower.length <= 3) 100 else if (kazakhVariant) 8 else 20
+                val need = if (rank >= 0) lex.counts[rank] * factor else 1000L
                 val accented = lex.lookup(lower, maxDistance = 2, limit = 20)
                     .filter { it.term != lower && foldAccents(it.term) == lower && it.count >= need }
                     .maxByOrNull { it.count }
@@ -814,14 +887,42 @@ class DictionaryEngine(private val context: Context) {
     }
 
     /** Spelling suggestions for a word under the cursor (tap-to-fix callout). */
-    fun getFuzzySuggestions(word: String, limit: Int = 3): List<String> {
+    fun getFuzzySuggestions(word: String, limit: Int = 3, includeOtherLanguages: Boolean = false): List<String> {
         val lower = word.lowercase().trim()
         val d = data ?: return emptyList()
         if (lower.isEmpty()) return emptyList()
-        return (d.lexicon.lookup(lower, 2, limit + 2) + learnedLookup(lower))
-            .filter { it.distance > 0 }
-            .sortedWith(compareBy<SymSpellLexicon.Suggestion> { it.distance }.thenByDescending { it.count })
-            .map { applyCasing(it.term, word) }.distinct().take(limit)
+        val base = d.lexicon.lookup(lower, 2, limit + 2) + learnedLookup(lower)
+        if (!includeOtherLanguages || secondary.isEmpty()) {
+            return base
+                .filter { it.distance > 0 }
+                .sortedWith(compareBy<SymSpellLexicon.Suggestion> { it.distance }.thenByDescending { it.count })
+                .map { applyCasing(it.term, word) }.distinct().take(limit)
+        }
+        // Compare frequencies across languages on a common scale: raw counts come from
+        // differently sized corpora (Kazakh subtitle counts are much smaller than Russian).
+        fun norm(count: Long, top: Long): Double =
+            kotlin.math.ln(count.coerceAtLeast(1).toDouble() + 1.0) /
+                kotlin.math.ln(maxOf(top, count, 1L).toDouble() + 1.0)
+        val scored = ArrayList<Pair<SymSpellLexicon.Suggestion, Double>>()
+        val baseTop = d.lexicon.counts.firstOrNull() ?: 1L
+        for (s in base) scored += s to norm(s.count, baseTop)
+        for ((lang, lex) in secondary) {
+            val fuzzy = secondaryFuzzy[lang] ?: synchronized(secondaryFuzzy) {
+                secondaryFuzzy[lang] ?: run {
+                    val n = minOf(30_000, lex.size)
+                    val words = (0 until n).map { lex.words[it] }
+                    val counts = (0 until n).map { lex.counts[it] }
+                    SymSpellLexicon.fromWords(words, counts, indexedWords = n).also { secondaryFuzzy[lang] = it }
+                }
+            }
+            val top = fuzzy.counts.firstOrNull() ?: 1L
+            for (s in fuzzy.lookup(lower, 2, limit + 2)) scored += s to norm(s.count, top)
+        }
+        return scored
+            .filter { it.first.distance > 0 }
+            .sortedWith(compareBy<Pair<SymSpellLexicon.Suggestion, Double>> { it.first.distance }
+                .thenByDescending { it.second }.thenByDescending { it.first.count })
+            .map { applyCasing(it.first.term, word) }.distinct().take(limit)
     }
 
     companion object {
@@ -842,6 +943,7 @@ class DictionaryEngine(private val context: Context) {
             LanguageLayout.TURKISH -> "tr_words.txt"
             LanguageLayout.INDONESIAN -> "id_words.txt"
             LanguageLayout.UKRAINIAN -> "uk_words.txt"
+            LanguageLayout.KAZAKH -> "kk_words.txt"
             LanguageLayout.ARABIC -> "ar_words.txt"
             else -> null
         }

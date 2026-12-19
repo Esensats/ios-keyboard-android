@@ -747,3 +747,7 @@ Cyfry i symbole na literach
 Jedno dotknięcie: przytrzymaj q–p dla 1–0, a inne litery dla symboli jak @ # & ( ) ! ?, dymki po 200 ms
 Cyfry i symbole są teraz na klawiszach liter
 Opóźnienie dymków
+Układ kazachski
+Litery kazachskie w osobnym górnym rzędzie lub po przytrzymaniu rosyjskich klawiszy
+Kompaktowy
+Osobny rząd

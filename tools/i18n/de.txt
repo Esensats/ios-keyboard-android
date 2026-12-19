@@ -747,3 +747,7 @@ Zahlen & Symbole auf Buchstaben
 Ein Tipp: halte q–p für 1–0 und die anderen Buchstaben für Symbole wie @ # & ( ) ! ?, Popups nach 200 ms
 Zahlen und Symbole sind jetzt auf den Buchstabentasten
 Popup-Verzögerung
+Kasachische Tastatur
+Kasachische Buchstaben in einer eigenen oberen Reihe oder beim Halten der russischen Tasten
+Kompakt
+Eigene Reihe

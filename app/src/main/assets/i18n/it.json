@@ -747,5 +747,9 @@
 "Numbers & Symbols on Letters": "Numeri e simboli sulle lettere",
 "One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms": "Un tocco: tieni premuto q–p per 1–0 e le altre lettere per simboli come @ # & ( ) ! ?, popup dopo 200 ms",
 "Numbers and symbols are now on the letter keys": "Numeri e simboli ora sono sui tasti delle lettere",
-"Popup Delay": "Ritardo dei popup"
+"Popup Delay": "Ritardo dei popup",
+"Kazakh Layout": "Layout kazako",
+"Kazakh letters on their own top row, or on hold popups of the Russian keys": "Lettere kazake in una riga superiore dedicata o tenendo premuti i tasti russi",
+"Compact": "Compatto",
+"Dedicated Row": "Riga dedicata"
 }

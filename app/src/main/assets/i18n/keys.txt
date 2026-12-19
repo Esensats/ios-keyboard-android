@@ -747,3 +747,7 @@ Numbers & Symbols on Letters
 One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms
 Numbers and symbols are now on the letter keys
 Popup Delay
+Kazakh Layout
+Kazakh letters on their own top row, or on hold popups of the Russian keys
+Compact
+Dedicated Row

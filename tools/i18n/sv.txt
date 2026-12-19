@@ -747,3 +747,7 @@ Siffror och symboler på bokstäver
 Ett tryck: håll q–p för 1–0 och övriga bokstäver för symboler som @ # & ( ) ! ?, popup efter 200 ms
 Siffror och symboler finns nu på bokstavstangenterna
 Popupfördröjning
+Kazakisk layout
+Kazakiska bokstäver på en egen översta rad eller genom att hålla ryska tangenter
+Kompakt
+Egen rad

@@ -10,4 +10,6 @@
     <subtype android:label="@string/ime_name" android:subtypeLocale="it" />
     <subtype android:label="@string/ime_name" android:subtypeLocale="pt" />
     <subtype android:label="@string/ime_name" android:subtypeLocale="nl" />
+    <subtype android:label="@string/ime_name" android:subtypeLocale="ru" />
+    <subtype android:label="@string/ime_name" android:subtypeLocale="kk" />
 </spell-checker>

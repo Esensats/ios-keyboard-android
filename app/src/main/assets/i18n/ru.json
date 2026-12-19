@@ -747,5 +747,9 @@
 "Numbers & Symbols on Letters": "Цифры и символы на буквах",
 "One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms": "Одно нажатие: удерживайте q–p для 1–0, а другие буквы для символов вроде @ # & ( ) ! ?, всплывающие окна через 200 мс",
 "Numbers and symbols are now on the letter keys": "Цифры и символы теперь на буквенных клавишах",
-"Popup Delay": "Задержка всплывающих окон"
+"Popup Delay": "Задержка всплывающих окон",
+"Kazakh Layout": "Казахская раскладка",
+"Kazakh letters on their own top row, or on hold popups of the Russian keys": "Казахские буквы в отдельном верхнем ряду или по удержанию русских клавиш",
+"Compact": "Компактная",
+"Dedicated Row": "Отдельный ряд"
 }

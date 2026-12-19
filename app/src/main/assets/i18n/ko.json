@@ -747,5 +747,9 @@
 "Numbers & Symbols on Letters": "글자 키에 숫자와 기호",
 "One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms": "한 번 탭: q–p를 길게 눌러 1–0, 다른 글자로 @ # & ( ) ! ? 같은 기호, 팝업은 200ms 후",
 "Numbers and symbols are now on the letter keys": "이제 글자 키에 숫자와 기호가 있습니다",
-"Popup Delay": "팝업 지연"
+"Popup Delay": "팝업 지연",
+"Kazakh Layout": "카자흐어 배열",
+"Kazakh letters on their own top row, or on hold popups of the Russian keys": "카자흐어 문자를 별도 상단 줄에 배치하거나 러시아어 키를 길게 눌러 입력",
+"Compact": "간결",
+"Dedicated Row": "별도 줄"
 }

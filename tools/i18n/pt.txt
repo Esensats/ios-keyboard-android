@@ -747,3 +747,7 @@ Números e símbolos nas letras
 Um toque: segure q–p para 1–0 e as outras letras para símbolos como @ # & ( ) ! ?, pop-ups após 200 ms
 Números e símbolos agora estão nas letras
 Atraso dos pop-ups
+Layout cazaque
+Letras cazaques em uma linha superior dedicada ou ao segurar as teclas russas
+Compacto
+Linha dedicada

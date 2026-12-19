@@ -24,6 +24,10 @@
         android:imeSubtypeLocale="ru_RU"
         android:imeSubtypeMode="keyboard" />
     <subtype
+        android:label="@string/subtype_kk_kz"
+        android:imeSubtypeLocale="kk_KZ"
+        android:imeSubtypeMode="keyboard" />
+    <subtype
         android:label="@string/subtype_ar"
         android:imeSubtypeLocale="ar"
         android:imeSubtypeMode="keyboard" />

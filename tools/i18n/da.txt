@@ -747,3 +747,7 @@ Tal og symboler på bogstaver
 Ét tryk: hold q–p for 1–0 og de andre bogstaver for symboler som @ # & ( ) ! ?, popups efter 200 ms
 Tal og symboler er nu på bogstavtasterne
 Popup-forsinkelse
+Kasakhisk layout
+Kasakhiske bogstaver på en egen øverste række eller ved at holde russiske taster
+Kompakt
+Egen række

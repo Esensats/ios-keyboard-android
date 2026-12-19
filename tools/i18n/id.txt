@@ -747,3 +747,7 @@ Angka & Simbol di Huruf
 Sekali ketuk: tahan q–p untuk 1–0 dan huruf lain untuk simbol seperti @ # & ( ) ! ?, popup setelah 200 md
 Angka dan simbol kini ada di tombol huruf
 Jeda Popup
+Tata letak Kazakh
+Huruf Kazakh di baris atas khusus atau dengan menahan tombol Rusia
+Ringkas
+Baris khusus

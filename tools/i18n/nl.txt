@@ -747,3 +747,7 @@ Cijfers en symbolen op letters
 Eén tik: houd q–p vast voor 1–0 en de andere letters voor symbolen zoals @ # & ( ) ! ?, pop-ups na 200 ms
 Cijfers en symbolen staan nu op de lettertoetsen
 Pop-upvertraging
+Kazachse indeling
+Kazachse letters op een eigen bovenste rij of door de Russische toetsen ingedrukt te houden
+Compact
+Eigen rij

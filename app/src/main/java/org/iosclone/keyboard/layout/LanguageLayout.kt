@@ -21,7 +21,8 @@ enum class LanguageLayout(val displayName: String, val localeCode: String) {
     DANISH("Danish (Dansk)", "da_DK"),
     TURKISH("Turkish (Türkçe)", "tr_TR"),
     INDONESIAN("Indonesian (Bahasa Indonesia)", "id_ID"),
-    UKRAINIAN("Ukrainian (Українська)", "uk_UA");
+    UKRAINIAN("Ukrainian (Українська)", "uk_UA"),
+    KAZAKH("Kazakh (Қазақша)", "kk_KZ");
 
     /**
      * The keyboard's name in the app language ("Français", "Anglais (English)", "日本語 (Romaji)"…);
@@ -49,7 +50,17 @@ enum class LanguageLayout(val displayName: String, val localeCode: String) {
     val shortName: String get() = localName.substringBefore(" – ")
 
     /** Latin-alphabet languages typed on a QWERTY-style keyboard (multilingual typing mixes these). */
-    val isLatin: Boolean get() = this !in setOf(CYRILLIC, UKRAINIAN, ARABIC, HINDI, CHINESE_PINYIN, JAPANESE, KOREAN, THAI)
+    val isLatin: Boolean get() = this !in setOf(CYRILLIC, UKRAINIAN, KAZAKH, ARABIC, HINDI, CHINESE_PINYIN, JAPANESE, KOREAN, THAI)
+
+    /** Cyrillic-alphabet languages that can be mixed with each other (Russian, Ukrainian, Kazakh). */
+    val isCyrillic: Boolean get() = this in setOf(CYRILLIC, UKRAINIAN, KAZAKH)
+
+    /** Layout choices for this language. Only Kazakh has more than one; others use [LayoutVariant.DEFAULT]. */
+    val variants: List<LayoutVariant> get() = if (this == KAZAKH) listOf(LayoutVariant.DEDICATED_ROW, LayoutVariant.COMPACT) else emptyList()
+
+    val defaultVariant: LayoutVariant get() = if (this == KAZAKH) LayoutVariant.DEDICATED_ROW else LayoutVariant.DEFAULT
+
+    fun variantOr(choice: LayoutVariant): LayoutVariant = if (variants.isEmpty()) LayoutVariant.DEFAULT else if (choice in variants) choice else defaultVariant
 
     /** Upper-case a key label the way this language does (Turkish i → İ, ı → I). */
     fun upper(c: Char): String = if (this == TURKISH) c.toString().uppercase(java.util.Locale("tr")) else c.uppercase()
@@ -65,4 +76,14 @@ enum class LanguageLayout(val displayName: String, val localeCode: String) {
                 ?: QWERTY
         }
     }
+}
+
+/** Alternate layout arrangements for a language (Kazakh has a dedicated Kazakh row and a compact layout). */
+enum class LayoutVariant {
+    /** The language's only layout. */
+    DEFAULT,
+    /** Kazakh: extra top row with ә і ң ғ ү ұ қ ө һ, then the usual Russian rows. */
+    DEDICATED_ROW,
+    /** Kazakh: usual Russian rows with the Kazakh letters on long-press. */
+    COMPACT
 }

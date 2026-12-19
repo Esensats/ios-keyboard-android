@@ -747,5 +747,9 @@
 "Numbers & Symbols on Letters": "Siffror och symboler på bokstäver",
 "One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms": "Ett tryck: håll q–p för 1–0 och övriga bokstäver för symboler som @ # & ( ) ! ?, popup efter 200 ms",
 "Numbers and symbols are now on the letter keys": "Siffror och symboler finns nu på bokstavstangenterna",
-"Popup Delay": "Popupfördröjning"
+"Popup Delay": "Popupfördröjning",
+"Kazakh Layout": "Kazakisk layout",
+"Kazakh letters on their own top row, or on hold popups of the Russian keys": "Kazakiska bokstäver på en egen översta rad eller genom att hålla ryska tangenter",
+"Compact": "Kompakt",
+"Dedicated Row": "Egen rad"
 }

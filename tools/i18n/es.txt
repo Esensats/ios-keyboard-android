@@ -747,3 +747,7 @@ Números y símbolos en las letras
 Un toque: mantén q–p para 1–0 y las demás letras para símbolos como @ # & ( ) ! ?, ventanas tras 200 ms
 Los números y símbolos ya están en las letras
 Retraso de las ventanas
+Diseño kazajo
+Letras kazajas en una fila superior propia o manteniendo pulsadas las teclas rusas
+Compacto
+Fila dedicada

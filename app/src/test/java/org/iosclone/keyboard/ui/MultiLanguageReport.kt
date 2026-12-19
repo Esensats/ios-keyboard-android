@@ -35,7 +35,8 @@ class MultiLanguageReport {
             LanguageLayout.QWERTY to "en", LanguageLayout.SPANISH to "es", LanguageLayout.AZERTY to "fr", LanguageLayout.QWERTZ to "de",
             LanguageLayout.ITALIAN to "it", LanguageLayout.PORTUGUESE to "pt", LanguageLayout.DUTCH to "nl", LanguageLayout.POLISH to "pl",
             LanguageLayout.SWEDISH to "sv", LanguageLayout.NORWEGIAN to "no", LanguageLayout.DANISH to "da", LanguageLayout.TURKISH to "tr",
-            LanguageLayout.INDONESIAN to "id", LanguageLayout.CYRILLIC to "ru", LanguageLayout.UKRAINIAN to "uk", LanguageLayout.ARABIC to "ar"
+            LanguageLayout.INDONESIAN to "id", LanguageLayout.CYRILLIC to "ru", LanguageLayout.UKRAINIAN to "uk", LanguageLayout.ARABIC to "ar",
+            LanguageLayout.KAZAKH to "kk"
         )
 
         fun engine(lang: LanguageLayout): DictionaryEngine {

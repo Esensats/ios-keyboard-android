@@ -40,7 +40,7 @@ object UserDictionaryBackupHelper {
 
             // 1. Export Words
             val wordsArray = JSONArray()
-            val languages = listOf("QWERTY", "SPANISH", "AZERTY", "QWERTZ")
+            val languages = org.iosclone.keyboard.layout.LanguageLayout.entries.map { it.name }
             var totalItems = 0
 
             for (lang in languages) {

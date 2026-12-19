@@ -10,6 +10,7 @@
     <string name="subtype_fr_fr">French (Français)</string>
     <string name="subtype_de_de">German (Deutsch)</string>
     <string name="subtype_ru_ru">Russian (Русский)</string>
+    <string name="subtype_kk_kz">Kazakh (Қазақша)</string>
     <string name="subtype_ar">Arabic (العربية)</string>
 
     <!-- Settings Sections -->

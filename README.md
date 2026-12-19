@@ -66,14 +66,14 @@ New in 1.6.3:
 | --- |
 | ![](docs/screenshots/49_multilingual.png) |
 
-Autocorrect and next-word predictions work in 16 languages: English, Spanish, French, German, Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish, Indonesian, Russian, Ukrainian and Arabic. Add a second keyboard and write in both without switching: once a sentence is in Spanish, "amgo" becomes *amigo*. Missing accents are added too ("fur" → "für", "nao" → "não"). Everything runs on your phone. How well each language does is measured in [docs/multilanguage-benchmark.txt](docs/multilanguage-benchmark.txt).
+Autocorrect and next-word predictions work in 17 languages: English, Spanish, French, German, Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish, Indonesian, Russian, Ukrainian, Kazakh and Arabic. Add a second keyboard and write in both without switching: once a sentence is in Spanish, "amgo" becomes *amigo*. Missing accents are added too ("fur" → "für", "nao" → "não"). Everything runs on your phone. How well each language does is measured in [docs/multilanguage-benchmark.txt](docs/multilanguage-benchmark.txt).
 
-### Keyboards for 21 languages
+### Keyboards for 22 languages
 | Keyboards | Turkish |
 | --- | --- |
 | ![](docs/screenshots/50_languages.png) | ![](docs/screenshots/30_turkish.png) |
 
-English, French AZERTY, German, Spanish, Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish, Indonesian, Russian, Ukrainian, Arabic, Hindi, Thai, Korean, Japanese and Chinese, each laid out like on iOS.
+English, French AZERTY, German, Spanish, Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish, Indonesian, Russian, Ukrainian, Kazakh, Arabic, Hindi, Thai, Korean, Japanese and Chinese, each laid out like on iOS. Kazakh has a dedicated row of its nine letters (ә і ң ғ ү ұ қ ө һ) or a compact layout that keeps the Russian rows and puts them on long-press.
 
 Only English is built in. Another language's word list downloads the first time you switch to it (a few MB, behind a small Downloading card), and **Settings › Languages & Layouts › Downloaded Languages** shows what's on the phone and lets you delete any of it.
 
@@ -299,7 +299,7 @@ Everything here runs on your phone. Nothing you type is sent anywhere.
 
 **Glide typing** matches the shape of your swipe against about 90,000 words, and words you use often become swipeable too.
 
-**Languages**: English has the most work in it (165,000 words, built in). Spanish, French, German, Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish, Indonesian, Russian, Ukrainian and Arabic each download their own word list and next-word data the first time you use them. They fix about 9 in 10 typos in the tests (Russian and Ukrainian about 3 in 4, Arabic about half) and save 35–50% of keystrokes; the numbers per language are in [docs/multilanguage-benchmark.txt](docs/multilanguage-benchmark.txt). If you add more than one keyboard, you can mix languages in one message without switching, and once a sentence is clearly in one of your other languages, typos in it are fixed in that language.
+**Languages**: English has the most work in it (165,000 words, built in). Spanish, French, German, Italian, Portuguese, Dutch, Polish, Swedish, Norwegian, Danish, Turkish, Indonesian, Russian, Ukrainian, Kazakh and Arabic each download their own word list and next-word data the first time you use them. They fix most typos in the tests (about 8–9 in 10; Russian and Ukrainian about 3 in 4, Kazakh about 4 in 5 with its smaller corpus, Arabic about half) and save 30–50% of keystrokes; the numbers per language are in [docs/multilanguage-benchmark.txt](docs/multilanguage-benchmark.txt). If you add more than one keyboard, you can mix languages in one message without switching, and once a sentence is clearly in one of your other languages, typos in it are fixed in that language.
 
 The same dictionary can underline typos in other apps if you pick *iOS Keyboard* as Android's spell checker. Where the word lists come from is in [Credits](#credits) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
@@ -310,11 +310,11 @@ The same dictionary can underline typos in other apps if you pick *iOS Keyboard*
 Things being worked on. If you hit something that isn't here, please report it.
 
 - **Autocorrect and predictions** are decent for everyday English but not iOS level. Long or unusual words, names and mixed-language messages are where it slips most. It learns your words after you've typed them a few times. A badly mashed word (like "nosjjssjtsj" for "nothing") can't be guessed the first time; it's fixed from the second time on, once you've corrected it.
-- **Other languages get less.** English is the most accurate. The other 15 languages are good on common words but miss more, Russian, Ukrainian and Arabic most of all. Hindi, Thai, Korean, Japanese and Chinese have no autocorrect yet, just the layout. Nouns in German aren't capitalized for you ("zeit" stays "zeit"), and names don't get their accents ("maria" isn't changed to "María").
+- **Other languages get less.** English is the most accurate. The other 16 languages are good on common words but miss more, Russian, Ukrainian, Kazakh and Arabic most of all. Hindi, Thai, Korean, Japanese and Chinese have no autocorrect yet, just the layout. Nouns in German aren't capitalized for you ("zeit" stays "zeit"), and names don't get their accents ("maria" isn't changed to "María").
 - **Japanese is basic.** Romaji turns into hiragana and the bar offers kanji, but it's a dictionary lookup, not a real Japanese input engine. It doesn't understand grammar, doesn't learn, and converts word by word. Some less common Romaji spellings don't convert. Long sentences need you to pick words piece by piece.
 - **Chinese is basic too.** Pinyin without tones, matched against a word list. Common words work, sentence-level guessing like on iOS doesn't, and rarer words may be missing.
 - **Blur depends on your phone.** Android only lets apps blur what's behind them on Android 12+, and only when the phone allows it. Power Saving, "Reduce transparency/blur" in Accessibility, or the phone maker can switch it off. When that happens the glass stays frosted instead. Settings › Appearance tells you which it is.
-- **Spell check in other apps** has to be switched on by you (Android Settings › Spell checker › iOS Keyboard), and covers English, Spanish, French, German, Italian, Portuguese and Dutch.
+- **Spell check in other apps** has to be switched on by you (Android Settings › Spell checker › iOS Keyboard), and covers English, Spanish, French, German, Italian, Portuguese, Dutch, Russian and Kazakh.
 - **Writing Tools** without an AI service only does simple on-device fixes. The good stuff needs a key (Gemini's is free) or your own server.
 - **App translations** are mine, not a native speaker's, so some may read a bit stiff. Corrections are very welcome.
 - **More layouts.** Colemak, Dvorak, Workman, AZERTY, QWERTZ and your own Custom Layouts work, but plenty of languages and regional layouts are still missing.
@@ -365,6 +365,7 @@ The screenshots in this README are drawn by the tests from the real keyboard, so
 - The AOSP English word list (Apache 2.0) via [HeliBoard's dictionaries](https://codeberg.org/Helium314/aosp-dictionaries).
 - [Tatoeba](https://tatoeba.org) sentences (CC BY 2.0 FR) for next-word predictions.
 - [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave (CC BY-SA 4.0) for the new languages' dictionaries.
+- [English Wiktionary](https://en.wiktionary.org) Kazakh entries via [kaikki.org](https://kaikki.org/dictionary/Kazakh/) (CC BY-SA 4.0), with [Tatoeba](https://tatoeba.org) Kazakh sentences (CC BY 2.0 FR), for Kazakh headwords, inflected forms and next-word data.
 - [Google ML Kit](https://developers.google.com/ml-kit/language/translation) on-device translation.
 - The emoji list comes from Unicode's [emoji-test.txt](https://unicode.org/Public/emoji/16.0/emoji-test.txt) (Unicode License).
 - [JMdict](https://www.edrdg.org/jmdict/j_jmdict.html) (CC BY-SA 4.0) and [CC-CEDICT](https://cc-cedict.org) (CC BY-SA 4.0) for Japanese and Chinese word suggestions.

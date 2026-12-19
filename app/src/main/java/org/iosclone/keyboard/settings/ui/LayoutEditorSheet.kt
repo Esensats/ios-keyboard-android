@@ -66,10 +66,11 @@ fun LayoutEditorSheet(prefs: KeyboardPreferences, config: AppearanceConfig, onDo
     val sub = if (dark) IOSDarkTextSecondary else IOSLightTextSecondary
     val languages = remember { prefs.enabledLanguages.filter { KeyboardLayoutFactory.isEditable(it) }.ifEmpty { listOf(LanguageLayout.QWERTY) } }
     var language by remember { mutableStateOf(prefs.activeLanguage.takeIf { it in languages } ?: languages.first()) }
-    var rows by remember(language) { mutableStateOf(prefs.customLetterRows(language)?.takeIf { KeyboardLayoutFactory.isValidArrangement(language, it) }) }
+    val variant = prefs.layoutVariant(language)
+    var rows by remember(language) { mutableStateOf(prefs.customLetterRows(language)?.takeIf { KeyboardLayoutFactory.isValidArrangement(language, it, variant) }) }
     val presets = remember(language) { LayoutPresets.forLanguage(language) }
     fun save(newRows: List<String>?) {
-        val standard = newRows == null || newRows == KeyboardLayoutFactory.baseLetterRows(language)
+        val standard = newRows == null || newRows == KeyboardLayoutFactory.baseLetterRows(language, variant)
         rows = if (standard) null else newRows
         prefs.setCustomLetterRows(language, rows)
     }
@@ -122,9 +123,9 @@ fun LayoutEditorSheet(prefs: KeyboardPreferences, config: AppearanceConfig, onDo
                     val current = rows
                     kv.layout = KeyboardLayoutFactory.createLayout(language, KeyboardMode.LOWERCASE,
                         showNumberRow = prefs.showNumberRow, showCommaKey = prefs.showCommaKey, showPeriodKey = prefs.showPeriodKey,
-                        customRows = current).apply { barLeftKey = KeyType.EMOJI; barShowsMic = prefs.dictationEnabled }
+                        customRows = current, variant = variant).apply { barLeftKey = KeyType.EMOJI; barShowsMic = prefs.dictationEnabled }
                     kv.onKeySwap = { a, b ->
-                        val base = current ?: KeyboardLayoutFactory.baseLetterRows(language)
+                        val base = current ?: KeyboardLayoutFactory.baseLetterRows(language, variant)
                         val ca = a.label.lowercase().firstOrNull(); val cb = b.label.lowercase().firstOrNull()
                         if (ca != null && cb != null) save(LayoutPresets.swap(base, ca, cb))
                     }
