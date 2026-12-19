@@ -747,3 +747,53 @@ Cyfry i symbole na literach
 Jedno dotknięcie: przytrzymaj q–p dla 1–0, a inne litery dla symboli jak @ # & ( ) ! ?, dymki po 200 ms
 Cyfry i symbole są teraz na klawiszach liter
 Opóźnienie dymków
+Zaawansowane
+Testuj połączenie
+Wysyła krótką wiadomość testową, nigdy Twojego tekstu, aby sprawdzić adres, klucz, model i nagłówki
+Testowanie…
+Najpierw ustaw adres serwera i model.
+Serwer odpowiedział (HTTP {0}). Adres, uwierzytelnianie (jeśli potrzeba), model i odczyt odpowiedzi działają.
+Własne nagłówki
+Dodatkowe nagłówki żądania, np. identyfikator sesji dostawcy. Wartości są ukrywane i nie trafiają do błędów ani kopii zapasowych
+Temperatura
+Zostaw puste, aby pominąć. Domyślnie: 0.3
+Liczba od 0 do 2 albo puste pole, aby pominąć. Domyślnie: 0.3.
+Użyj liczby od 0 do 2 albo zostaw puste.
+Maks. tokeny wyjścia
+Zostaw puste, aby pominąć
+Liczba całkowita większa od 0 albo puste pole, aby pominąć.
+Użyj liczby całkowitej większej od 0 albo zostaw puste.
+Wysiłek rozumowania
+Niski
+Wysoki
+Pola JSON dostawcy
+Dodaj pola wymagane przez dostawcę jako obiekt JSON
+Limit połączenia
+Sekundy oczekiwania na nowe połączenie z serwerem (1 do 300).
+Użyj liczby od 1 do 300 sekund.
+Limit odczytu
+Przydatne dla wolnych lokalnych modeli lub długiego rozumowania
+Sekundy oczekiwania na odpowiedź po połączeniu (1 do 300).
+Wartości nagłówków są ukrywane i nigdy nie pojawiają się w błędach ani kopiach zapasowych.
+Brak własnych nagłówków.
+Nazwa nagłówka
+Zostaw puste, aby zachować zapisaną wartość
+Wartość nagłówka
+Nazwy nagłówków mogą mieć litery, cyfry i myślniki.
+Wpisz wartość nagłówka.
+Wartości nagłówków muszą być w jednej linii.
+Użyj obiektu JSON, np. {"seed": 7}. Zostaw puste, aby go usunąć.
+To nie jest obiekt JSON.
+Połączenie działa
+Połączenie nieudane
+Ukryj szczegóły
+Pokaż szczegóły
+Kopiuj szczegóły
+Szczegóły połączenia AI
+Status HTTP: {0}
+Punkt końcowy: {0}
+Model: {0}
+Typ błędu: {0}
+Komunikat dostawcy: {0}
+ID żądania: {0}
+Usługa AI przekierowała na inny adres. Wpisz końcowy adres w Ustawieniach klawiatury › Usługa AI.

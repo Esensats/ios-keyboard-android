@@ -291,7 +291,10 @@ class WritingToolsPanelView @JvmOverloads constructor(
                 withContext(Dispatchers.Default) { runCatching { runLocal(tool, text, instr) } }
             } else {
                 val task = if (tool == Tool.CUSTOM && text.isBlank()) WritingToolsTask.COMPOSE else tool.task
-                if (prefs.aiProvider == "custom") client.executeCustom(prefs.customAiBaseUrl, prefs.customAiKey, prefs.customAiModel, task, text, instr)
+                if (prefs.aiProvider == "custom") client.executeCustom(
+                    prefs.customAiBaseUrl, prefs.customAiKey, prefs.customAiModel, task, text, instr,
+                    prefs.customAiRequestOptions()
+                )
                 else client.executeTask(prefs.geminiApiKey, prefs.geminiModel, task, text, instr)
             }
             spin?.cancel()
@@ -374,6 +377,46 @@ class WritingToolsPanelView @JvmOverloads constructor(
         row.addView(ui.pill("Use On-Device") { offline = true; lastTool?.let { run(it) } ?: showMenu() },
             LayoutParams(LayoutParams.WRAP_CONTENT, ui.dp(40f)).apply { marginStart = ui.dp(8f) })
         box.addView(row)
+        val diagnostics = AiDiagnostics.from(e, prefs.aiSensitiveValues())?.takeIf { it.format().isNotBlank() }
+        if (diagnostics != null) {
+            val detailsText = diagnostics.format()
+            val toggle = ui.text("Show Details", 14f, theme.accentBlue).apply {
+                gravity = Gravity.CENTER
+                setPadding(ui.dp(8f), ui.dp(12f), ui.dp(8f), 0)
+                isClickable = true
+            }
+            val detailsBox = LinearLayout(context).apply {
+                orientation = VERTICAL
+                visibility = View.GONE
+                background = ui.rounded(ui.cardColor(), 12f, ui.hairline())
+                setPadding(ui.dp(12f), ui.dp(10f), ui.dp(12f), ui.dp(8f))
+            }
+            val bodyText = ui.text(detailsText, 12f, theme.textSecondary).apply {
+                setTextIsSelectable(true)
+                typeface = android.graphics.Typeface.MONOSPACE
+                setLineSpacing(0f, 1.15f)
+            }
+            detailsBox.addView(ScrollView(context).apply {
+                isVerticalScrollBarEnabled = false
+                addView(bodyText)
+            }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            val copyDetails = ui.text("Copy Details", 13f, theme.accentBlue).apply {
+                setPadding(0, ui.dp(8f), 0, 0)
+                isClickable = true
+                setOnClickListener { copyText("AI error details", detailsText) }
+            }
+            detailsBox.addView(copyDetails)
+            var expanded = false
+            toggle.setOnClickListener {
+                expanded = !expanded
+                detailsBox.visibility = if (expanded) View.VISIBLE else View.GONE
+                toggle.text = org.iosclone.keyboard.i18n.tr(if (expanded) "Hide Details" else "Show Details")
+            }
+            box.addView(toggle)
+            box.addView(detailsBox, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = ui.dp(4f)
+            })
+        }
         body.addView(box, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
     }
 
@@ -383,7 +426,11 @@ class WritingToolsPanelView @JvmOverloads constructor(
     /** Tests: every text on the panel right now. */
     fun textsForTest(): List<String> {
         val out = ArrayList<String>()
-        fun walk(v: android.view.View) { if (v is android.widget.TextView) out += v.text.toString(); if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i)) }
+        fun walk(v: android.view.View) {
+            if (v.visibility != android.view.View.VISIBLE) return
+            if (v is android.widget.TextView) out += v.text.toString()
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
         walk(this); return out
     }
 
@@ -457,6 +504,8 @@ class WritingToolsPanelView @JvmOverloads constructor(
             prefs.aiProvider = "gemini"
         } else {
             val p = AiPresets.byId(service)
+            // A key and headers belong to one service: don't carry them to another.
+            if (prefs.aiProvider != "custom" || prefs.aiPreset != p.id) prefs.clearCustomAiCredentials()
             prefs.customAiBaseUrl = p.baseUrl
             prefs.customAiModel = p.model
             prefs.customAiKey = key
@@ -480,8 +529,10 @@ class WritingToolsPanelView @JvmOverloads constructor(
         }
     }
 
-    private fun copy(text: String) {
+    private fun copy(text: String) = copyText("Writing Tools", text)
+
+    private fun copyText(label: String, text: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("Writing Tools", text))
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
     }
 }

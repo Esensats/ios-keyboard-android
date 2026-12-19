@@ -747,3 +747,53 @@ Numbers & Symbols on Letters
 One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms
 Numbers and symbols are now on the letter keys
 Popup Delay
+Advanced
+Test Connection
+Sends a short test message, never your text, to check the address, key, model and headers
+Testing…
+Set the server address and model first.
+The server answered (HTTP {0}). The address, authentication (when needed), model and response parsing work.
+Custom Headers
+Extra request headers, e.g. a provider session ID. Values are hidden and kept out of errors and backups
+Temperature
+Leave empty to leave it out. The default is 0.3
+A number from 0 to 2, or leave empty to leave it out. The default is 0.3.
+Use a number from 0 to 2, or leave it empty.
+Maximum Output Tokens
+Leave empty to leave it out
+A whole number above 0, or leave it empty to leave it out.
+Use a whole number above 0, or leave it empty.
+Reasoning Effort
+Low
+High
+Provider JSON Fields
+Add fields your provider needs, as a JSON object
+Connect Timeout
+Seconds to wait for the server to answer a new connection (1 to 300).
+Use a number from 1 to 300 seconds.
+Read Timeout
+Useful for slow local models or long reasoning
+Seconds to wait for the answer after connecting (1 to 300).
+Header values are hidden and never included in errors or backups.
+No custom headers.
+Header name
+Leave empty to keep the saved value
+Header value
+Header names can use letters, numbers and dashes.
+Enter a header value.
+Header values must be one line.
+Use a JSON object, e.g. {"seed": 7}. Leave empty to remove it.
+That isn't a JSON object.
+Connection Works
+Connection Failed
+Hide Details
+Show Details
+Copy Details
+AI connection details
+HTTP status: {0}
+Endpoint: {0}
+Model: {0}
+Error type: {0}
+Provider message: {0}
+Request ID: {0}
+The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.

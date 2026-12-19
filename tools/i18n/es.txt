@@ -747,3 +747,53 @@ Números y símbolos en las letras
 Un toque: mantén q–p para 1–0 y las demás letras para símbolos como @ # & ( ) ! ?, ventanas tras 200 ms
 Los números y símbolos ya están en las letras
 Retraso de las ventanas
+Avanzado
+Probar conexión
+Envía un mensaje de prueba breve, nunca tu texto, para comprobar la dirección, la clave, el modelo y los encabezados
+Probando…
+Indica primero la dirección del servidor y el modelo.
+El servidor respondió (HTTP {0}). La dirección, la autenticación (si hace falta), el modelo y el análisis de la respuesta funcionan.
+Encabezados personalizados
+Encabezados de solicitud adicionales, p. ej. un ID de sesión del proveedor. Los valores se ocultan y se excluyen de los errores y las copias de seguridad
+Temperatura
+Déjalo vacío para omitirla. Valor por defecto: 0.3
+Un número de 0 a 2, o déjalo vacío para omitirla. Valor por defecto: 0.3.
+Usa un número de 0 a 2, o déjalo vacío.
+Tokens de salida máx.
+Déjalo vacío para omitirlo
+Un número entero mayor que 0, o déjalo vacío para omitirlo.
+Usa un número entero mayor que 0, o déjalo vacío.
+Esfuerzo de razonamiento
+Bajo
+Alto
+Campos JSON del proveedor
+Añade los campos que necesite tu proveedor, como objeto JSON
+Tiempo de conexión
+Segundos de espera para que el servidor acepte una conexión nueva (1 a 300).
+Usa un número de 1 a 300 segundos.
+Tiempo de lectura
+Útil con modelos locales lentos o razonamientos largos
+Segundos de espera de la respuesta tras conectar (1 a 300).
+Los valores de los encabezados se ocultan y nunca aparecen en errores ni copias de seguridad.
+No hay encabezados personalizados.
+Nombre del encabezado
+Déjalo vacío para conservar el valor guardado
+Valor del encabezado
+Los nombres pueden llevar letras, números y guiones.
+Escribe un valor de encabezado.
+Los valores de encabezado deben ocupar una línea.
+Usa un objeto JSON, p. ej. {"seed": 7}. Déjalo vacío para quitarlo.
+Eso no es un objeto JSON.
+Conexión correcta
+Fallo de conexión
+Ocultar detalles
+Mostrar detalles
+Copiar detalles
+Detalles de conexión de IA
+Estado HTTP: {0}
+Punto de conexión: {0}
+Modelo: {0}
+Tipo de error: {0}
+Mensaje del proveedor: {0}
+ID de solicitud: {0}
+El servicio de IA redirigió a otra dirección. Pon la dirección final en Ajustes del teclado › Servicio de IA.

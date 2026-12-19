@@ -8,9 +8,34 @@ import org.iosclone.keyboard.i18n.tr
  * line; the on-device tools are always offered next to it.
  */
 object AiErrors {
-    enum class Kind { OFFLINE, NO_KEY, BAD_KEY, RATE_LIMIT, QUOTA, MODEL, SERVER, TIMEOUT, SECURE, BLOCKED, EMPTY, UNREACHABLE, OTHER }
+    enum class Kind { OFFLINE, NO_KEY, BAD_KEY, RATE_LIMIT, QUOTA, MODEL, SERVER, TIMEOUT, SECURE, BLOCKED, EMPTY, UNREACHABLE, REDIRECT, OTHER }
 
     fun kind(e: Throwable): Kind {
+        if (e is AiServiceException && e.diagnostics != null) {
+            val d = e.diagnostics
+            val status = d.httpStatus
+            val type = (d.errorType ?: "").lowercase()
+            val combined = listOfNotNull(d.errorType, d.providerMessage).joinToString(" ").lowercase()
+            return when {
+                type == "redirect" -> Kind.REDIRECT
+                status == 401 || status == 403 || "invalid_api_key" in combined || "authentication_error" in combined ||
+                    "unauthorized" in combined || "invalid api key" in combined || "incorrect api key" in combined ||
+                    "api key" in combined && ("invalid" in combined || "incorrect" in combined || "rejected" in combined) -> Kind.BAD_KEY
+                status == 429 || "rate_limit" in combined || "rate limit" in combined || "too many requests" in combined ||
+                    "resource_exhausted" in combined -> Kind.RATE_LIMIT
+                status == 402 || "insufficient_quota" in combined || "quota" in combined || "billing" in combined -> Kind.QUOTA
+                status == 404 || "model_not_found" in combined || "model not found" in combined || "not found" in combined ||
+                    "does not exist" in combined || "unknown model" in combined || "model" in combined && "invalid" in combined -> Kind.MODEL
+                type == "timeout" -> Kind.TIMEOUT
+                type == "response_parsing" || type == "empty_response" || "empty" in combined || "unreadable" in combined -> Kind.EMPTY
+                type == "unreachable" -> Kind.UNREACHABLE
+                type == "offline" || type == "dns" -> Kind.OFFLINE
+                status != null && status >= 500 -> Kind.SERVER
+                status != null && status >= 400 -> Kind.BAD_KEY.takeIf { "key" in combined || "auth" in combined } ?: Kind.OTHER
+                type == "tls" -> Kind.SECURE
+                else -> Kind.OTHER
+            }
+        }
         val m = (e.message ?: "").lowercase()
         val code = Regex("\\b(4\\d\\d|5\\d\\d)\\b").find(m)?.value?.toIntOrNull()
         return when {
@@ -26,7 +51,7 @@ object AiErrors {
             code == 404 || "not found" in m || "model" in m && "does not exist" in m -> Kind.MODEL
             code != null && code >= 500 || "overloaded" in m || "unavailable" in m -> Kind.SERVER
             "safety" in m || "blocked" in m -> Kind.BLOCKED
-            "empty" in m || "no text came back" in m -> Kind.EMPTY
+            "empty" in m || "no text came back" in m || "unreadable" in m -> Kind.EMPTY
             e is org.json.JSONException -> Kind.SERVER
             else -> Kind.OTHER
         }
@@ -45,6 +70,7 @@ object AiErrors {
         Kind.BLOCKED -> "The AI service declined to answer this text. Try rewording it, or use the on-device tools."
         Kind.EMPTY -> "No text came back. Try again."
         Kind.UNREACHABLE -> "Couldn’t reach the AI service. Check the address and your connection."
+        Kind.REDIRECT -> "The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service."
         Kind.OTHER -> "The AI service couldn’t answer right now. Try again, or use the on-device tools."
     })
 }

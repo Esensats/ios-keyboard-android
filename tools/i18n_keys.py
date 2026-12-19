@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "app/src/main/java/org/iosclone/keyboard"
 WHOLE = [SRC / "settings/ui/IOSSettingsScreen.kt", SRC / "settings/ui/UpdateSheet.kt", SRC / "settings/ui/AppearanceSettings.kt", SRC / "settings/KeyCustomizationActivity.kt",
-         SRC / "emoji/EmojiCategory.kt", SRC / "settings/ui/SettingsComponents.kt", SRC / "settings/ui/ExtraSettings.kt"]
+         SRC / "emoji/EmojiCategory.kt", SRC / "settings/ui/SettingsComponents.kt", SRC / "settings/ui/ExtraSettings.kt", SRC / "settings/ui/AiAdvancedSettingsUi.kt"]
 LIT = re.compile(r'"((?:[^"\\$]|\\.|\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*)*)"')
 CODEY = re.compile(r'^(https?:|www\.|[a-z_]+(\.[a-z_]+)+|#|ic_|sans-serif|fonts/|dictionaries/|[a-z]+_[a-z_]+$|[a-z]+$|%)')
 
@@ -68,6 +68,7 @@ extra = ["Writing Tools", "Proofread", "Rewrite", "Friendly", "Professional", "C
          "No text came back. Try again.",
          "Couldn’t reach the AI service. Check the address and your connection.",
          "The AI service couldn’t answer right now. Try again, or use the on-device tools.",
+         "The AI service redirected to a different address. Put the final address in Keyboard Settings › AI Service.",
          "Emoji font", "Word converter", "Autocorrect and predictions", "iOS Emoji", "Delete {0}?",
          "Reset", "Copy Link", "Share…", "Custom theme and colours", "Theme (iOS look)", "Import Font…",
          "Default", "Light", "Medium", "Bold", "Condensed", "Serif", "Monospace", "Casual", "Material You", "Dock Keyboard",

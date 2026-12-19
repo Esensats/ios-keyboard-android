@@ -747,3 +747,53 @@ Numeri e simboli sulle lettere
 Un tocco: tieni premuto q–p per 1–0 e le altre lettere per simboli come @ # & ( ) ! ?, popup dopo 200 ms
 Numeri e simboli ora sono sui tasti delle lettere
 Ritardo dei popup
+Avanzate
+Prova connessione
+Invia un breve messaggio di prova, mai il tuo testo, per verificare indirizzo, chiave, modello e intestazioni
+Prova in corso…
+Imposta prima l'indirizzo del server e il modello.
+Il server ha risposto (HTTP {0}). Indirizzo, autenticazione (se serve), modello e analisi della risposta funzionano.
+Intestazioni personalizzate
+Intestazioni di richiesta extra, ad es. un ID di sessione del provider. I valori sono nascosti e tenuti fuori da errori e backup
+Temperatura
+Lascia vuoto per ometterla. Predefinita: 0.3
+Un numero da 0 a 2, oppure lascia vuoto per ometterla. Predefinita: 0.3.
+Usa un numero da 0 a 2, oppure lascia vuoto.
+Token di output max
+Lascia vuoto per ometterlo
+Un numero intero maggiore di 0, oppure lascia vuoto per ometterlo.
+Usa un numero intero maggiore di 0, oppure lascia vuoto.
+Sforzo di ragionamento
+Basso
+Alto
+Campi JSON del provider
+Aggiungi i campi richiesti dal provider, come oggetto JSON
+Timeout di connessione
+Secondi di attesa per una nuova connessione al server (1 a 300).
+Usa un numero da 1 a 300 secondi.
+Timeout di lettura
+Utile per modelli locali lenti o ragionamenti lunghi
+Secondi di attesa della risposta dopo la connessione (1 a 300).
+I valori delle intestazioni sono nascosti e non compaiono mai in errori o backup.
+Nessuna intestazione personalizzata.
+Nome intestazione
+Lascia vuoto per mantenere il valore salvato
+Valore intestazione
+I nomi possono usare lettere, numeri e trattini.
+Inserisci un valore per l'intestazione.
+I valori delle intestazioni devono stare su una riga.
+Usa un oggetto JSON, ad es. {"seed": 7}. Lascia vuoto per rimuoverlo.
+Non è un oggetto JSON.
+Connessione riuscita
+Connessione non riuscita
+Nascondi dettagli
+Mostra dettagli
+Copia dettagli
+Dettagli connessione IA
+Stato HTTP: {0}
+Endpoint: {0}
+Modello: {0}
+Tipo di errore: {0}
+Messaggio del provider: {0}
+ID richiesta: {0}
+Il servizio IA ha reindirizzato a un altro indirizzo. Metti l'indirizzo finale in Impostazioni tastiera › Servizio IA.

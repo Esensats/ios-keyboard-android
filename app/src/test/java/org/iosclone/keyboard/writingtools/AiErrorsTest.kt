@@ -3,6 +3,7 @@ package org.iosclone.keyboard.writingtools
 import org.iosclone.keyboard.writingtools.AiErrors.Kind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,6 +34,19 @@ class AiErrorsTest {
         assertEquals(Kind.BLOCKED, k(Exception("Response blocked: SAFETY")))
         assertEquals(Kind.EMPTY, k(Exception("The AI service sent an empty answer.")))
         assertEquals(Kind.OTHER, k(IllegalStateException("weird")))
+    }
+
+    @Test fun diagnosticsDriveKindWithoutEnteringTheFriendlyMessage() {
+        val redirect = AiServiceException("redirect", AiDiagnostics(httpStatus = 307, errorType = "redirect"))
+        assertEquals(Kind.REDIRECT, k(redirect))
+        assertTrue(AiErrors.message(redirect).contains("redirected"))
+        val auth = AiServiceException("401", AiDiagnostics(httpStatus = 401, providerMessage = "Invalid API key", requestId = "req_auth"))
+        assertEquals(Kind.BAD_KEY, k(auth))
+        assertFalse(AiErrors.message(auth).contains("req_auth") || AiErrors.message(auth).contains("Invalid API key"))
+        val parse = AiServiceException("unreadable", AiDiagnostics(httpStatus = 200, errorType = "response_parsing"))
+        assertEquals(Kind.EMPTY, k(parse))
+        val server = AiServiceException("500", AiDiagnostics(httpStatus = 500, providerMessage = "overloaded"))
+        assertEquals(Kind.SERVER, k(server))
     }
 
     @Test fun messagesNeverEchoServerText() {

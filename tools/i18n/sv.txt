@@ -747,3 +747,53 @@ Siffror och symboler på bokstäver
 Ett tryck: håll q–p för 1–0 och övriga bokstäver för symboler som @ # & ( ) ! ?, popup efter 200 ms
 Siffror och symboler finns nu på bokstavstangenterna
 Popupfördröjning
+Avancerat
+Testa anslutning
+Skickar ett kort testmeddelande, aldrig din text, för att kontrollera adress, nyckel, modell och rubriker
+Testar…
+Ange först serveradress och modell.
+Servern svarade (HTTP {0}). Adress, autentisering (vid behov), modell och svarsläsning fungerar.
+Anpassade rubriker
+Extra förfrågningsrubriker, t.ex. ett sessions-ID från leverantören. Värden döljs och hålls utanför fel och säkerhetskopior
+Temperatur
+Lämna tomt för att utelämna. Standard: 0.3
+Ett tal från 0 till 2, eller lämna tomt för att utelämna. Standard: 0.3.
+Använd ett tal från 0 till 2, eller lämna tomt.
+Max utdatatokens
+Lämna tomt för att utelämna
+Ett heltal över 0, eller lämna tomt för att utelämna.
+Använd ett heltal över 0, eller lämna tomt.
+Resonemangsinsats
+Låg
+Hög
+Leverantörens JSON-fält
+Lägg till fält som din leverantör behöver, som JSON-objekt
+Anslutningstidsgräns
+Sekunder att vänta på att servern svarar på en ny anslutning (1 till 300).
+Använd ett tal från 1 till 300 sekunder.
+Lästidsgräns
+Användbart för långsamma lokala modeller eller långt resonemang
+Sekunder att vänta på svaret efter anslutning (1 till 300).
+Rubrikvärden döljs och finns aldrig med i fel eller säkerhetskopior.
+Inga anpassade rubriker.
+Rubriknamn
+Lämna tomt för att behålla det sparade värdet
+Rubrikvärde
+Rubriknamn kan innehålla bokstäver, siffror och bindestreck.
+Ange ett rubrikvärde.
+Rubrikvärden måste vara på en rad.
+Använd ett JSON-objekt, t.ex. {"seed": 7}. Lämna tomt för att ta bort det.
+Det är inte ett JSON-objekt.
+Anslutningen fungerar
+Anslutningen misslyckades
+Dölj detaljer
+Visa detaljer
+Kopiera detaljer
+AI-anslutningsdetaljer
+HTTP-status: {0}
+Slutpunkt: {0}
+Modell: {0}
+Feltyp: {0}
+Leverantörens meddelande: {0}
+Förfrågnings-ID: {0}
+AI-tjänsten omdirigerade till en annan adress. Ange slutadressen i Tangentbordsinställningar › AI-tjänst.

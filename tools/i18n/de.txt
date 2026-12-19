@@ -747,3 +747,53 @@ Zahlen & Symbole auf Buchstaben
 Ein Tipp: halte q–p für 1–0 und die anderen Buchstaben für Symbole wie @ # & ( ) ! ?, Popups nach 200 ms
 Zahlen und Symbole sind jetzt auf den Buchstabentasten
 Popup-Verzögerung
+Erweitert
+Verbindung testen
+Sendet eine kurze Testnachricht, nie deinen Text, und prüft Adresse, Schlüssel, Modell und Header
+Wird getestet…
+Lege zuerst Serveradresse und Modell fest.
+Der Server hat geantwortet (HTTP {0}). Adresse, Anmeldung (falls nötig), Modell und Antwortauswertung funktionieren.
+Eigene Header
+Zusätzliche Anfrage-Header, z. B. eine Sitzungs-ID des Anbieters. Werte werden verborgen und von Fehlern und Sicherungen ferngehalten
+Temperatur
+Leer lassen, um sie wegzulassen. Standard: 0.3
+Eine Zahl von 0 bis 2 oder leer lassen, um sie wegzulassen. Standard: 0.3.
+Nutze eine Zahl von 0 bis 2 oder lass das Feld leer.
+Max. Ausgabe-Token
+Leer lassen, um es wegzulassen
+Eine ganze Zahl über 0 oder leer lassen, um es wegzulassen.
+Nutze eine ganze Zahl über 0 oder lass das Feld leer.
+Denkaufwand
+Niedrig
+Hoch
+JSON-Felder des Anbieters
+Füge Felder hinzu, die dein Anbieter braucht, als JSON-Objekt
+Verbindungszeitlimit
+Sekunden, die der Server für eine neue Verbindung Zeit hat (1 bis 300).
+Nutze eine Zahl von 1 bis 300 Sekunden.
+Lesezeitlimit
+Nützlich für langsame lokale Modelle oder langes Denken
+Sekunden, die nach dem Verbinden auf die Antwort gewartet wird (1 bis 300).
+Header-Werte werden verborgen und erscheinen nie in Fehlern oder Sicherungen.
+Keine eigenen Header.
+Header-Name
+Leer lassen, um den gespeicherten Wert zu behalten
+Header-Wert
+Header-Namen dürfen Buchstaben, Zahlen und Bindestriche enthalten.
+Gib einen Header-Wert ein.
+Header-Werte müssen einzeilig sein.
+Nutze ein JSON-Objekt, z. B. {"seed": 7}. Leer lassen, um es zu entfernen.
+Das ist kein JSON-Objekt.
+Verbindung klappt
+Verbindung fehlgeschlagen
+Details ausblenden
+Details anzeigen
+Details kopieren
+KI-Verbindungsdetails
+HTTP-Status: {0}
+Endpunkt: {0}
+Modell: {0}
+Fehlertyp: {0}
+Anbietermeldung: {0}
+Anfrage-ID: {0}
+Der KI-Dienst hat auf eine andere Adresse umgeleitet. Trage die endgültige Adresse in Tastatur-Einstellungen › KI-Dienst ein.

@@ -376,6 +376,69 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getString("custom_ai_key", "") ?: ""
         set(value) = prefs.edit().putString("custom_ai_key", value.trim()).apply()
 
+    /** Advanced custom service: extra HTTP headers. Values are secrets, kept out of backups. */
+    var customAiHeaders: List<org.iosclone.keyboard.writingtools.AiHeader>
+        get() = org.iosclone.keyboard.writingtools.AiHeader.fromJsonArray(prefs.getString("custom_ai_headers", "[]") ?: "[]")
+        set(value) = prefs.edit().putString("custom_ai_headers", org.iosclone.keyboard.writingtools.AiHeader.toJsonArray(value)).apply()
+
+    /** Blank means omit temperature; otherwise a number. Absent pref keeps the old 0.3 default. */
+    var customAiTemperature: String
+        get() = prefs.getString("custom_ai_temperature", "0.3") ?: "0.3"
+        set(value) = prefs.edit().putString("custom_ai_temperature", value.trim()).apply()
+
+    /** Blank means omit max_tokens. */
+    var customAiMaxTokens: String
+        get() = prefs.getString("custom_ai_max_tokens", "") ?: ""
+        set(value) = prefs.edit().putString("custom_ai_max_tokens", value.trim()).apply()
+
+    /** Blank means omit reasoning_effort. */
+    var customAiReasoningEffort: String
+        get() = prefs.getString("custom_ai_reasoning_effort", "") ?: ""
+        set(value) = prefs.edit().putString("custom_ai_reasoning_effort", value.trim()).apply()
+
+    /** Extra top-level JSON fields for the request body; blank means none. */
+    var customAiExtraJson: String
+        get() = prefs.getString("custom_ai_extra_json", "") ?: ""
+        set(value) = prefs.edit().putString("custom_ai_extra_json", value.trim()).apply()
+
+    var customAiConnectTimeoutSec: Int
+        get() = prefs.getInt("custom_ai_connect_timeout_sec", 12).coerceIn(1, 300)
+        set(value) = prefs.edit().putInt("custom_ai_connect_timeout_sec", value.coerceIn(1, 300)).apply()
+
+    var customAiReadTimeoutSec: Int
+        get() = prefs.getInt("custom_ai_read_timeout_sec", 60).coerceIn(1, 300)
+        set(value) = prefs.edit().putInt("custom_ai_read_timeout_sec", value.coerceIn(1, 300)).apply()
+
+    /** Options for the custom OpenAI-compatible client, parsed from the saved advanced settings. */
+    fun customAiRequestOptions(): org.iosclone.keyboard.writingtools.AiRequestOptions {
+        val tempText = customAiTemperature.trim()
+        val temperature = if (tempText.isEmpty()) null else tempText.toDoubleOrNull()
+            ?: org.iosclone.keyboard.writingtools.AiRequestOptions.DEFAULT_TEMPERATURE
+        val maxTokens = customAiMaxTokens.trim().toIntOrNull()?.takeIf { it > 0 }
+        val effort = customAiReasoningEffort.trim().takeIf { it.isNotEmpty() }
+        val extra: org.json.JSONObject? = customAiExtraJson.trim().takeIf { it.isNotEmpty() }?.let { raw ->
+            try { org.json.JSONObject(raw).takeIf { it.length() > 0 } } catch (_: Exception) { null }
+        }
+        return org.iosclone.keyboard.writingtools.AiRequestOptions(
+            headers = customAiHeaders,
+            temperature = temperature,
+            maxOutputTokens = maxTokens,
+            reasoningEffort = effort,
+            extraJson = extra,
+            connectTimeoutMs = customAiConnectTimeoutSec * 1000,
+            readTimeoutMs = customAiReadTimeoutSec * 1000,
+        )
+    }
+
+    /** Current AI secrets, scrubbed from any error details. */
+    fun aiSensitiveValues(): List<String> {
+        val out = ArrayList<String>()
+        if (geminiApiKey.length >= 3) out += geminiApiKey
+        if (customAiKey.length >= 3) out += customAiKey
+        out += customAiRequestOptions().sensitiveValues()
+        return out.distinct()
+    }
+
     /** Writing Tools has a service it can use. */
     /** Keys remapped to type something else: key id ("q") → what it types ("@"). */
     var keyRemap: Map<String, String>
@@ -414,6 +477,11 @@ class KeyboardPreferences(context: Context) {
     var writingToolsSetupDeclined: Boolean
         get() = prefs.getBoolean("writing_tools_setup_declined", false)
         set(value) = prefs.edit().putBoolean("writing_tools_setup_declined", value).apply()
+
+    /** Clears credentials and provider-specific fields when switching to another AI service. */
+    fun clearCustomAiCredentials() {
+        prefs.edit().remove("custom_ai_key").remove("custom_ai_headers").remove("custom_ai_extra_json").apply()
+    }
 
     /** Show the mic in the bar under the keys and allow dictation. */
     var dictationEnabled: Boolean
