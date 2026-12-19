@@ -1,16 +1,23 @@
 package org.iosclone.keyboard.ui
 
+import android.os.Bundle
+import android.service.textservice.SpellCheckerService
 import android.view.textservice.SuggestionsInfo
 import android.view.textservice.TextInfo
+import org.iosclone.keyboard.R
 import org.iosclone.keyboard.dictionary.DictionaryEngine
+import org.iosclone.keyboard.dictionary.UserDictionaryDb
+import org.iosclone.keyboard.layout.LanguageLayout
 import org.iosclone.keyboard.spell.IOSSpellCheckerService
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.xmlpull.v1.XmlPullParser
 
 /** The system spell checker apps use for red underlines. */
 @RunWith(RobolectricTestRunner::class)
@@ -58,5 +65,91 @@ class SpellCheckerTest {
         val m = session.javaClass.getDeclaredMethod("onCreate"); m.isAccessible = true; m.invoke(session)
         val typo = session.onGetSuggestions(TextInfo("teh"), 3)
         assertTrue((typo.suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO) != 0)
+    }
+
+    @Test fun mapsEveryKeyboardLocaleToItsLayout() {
+        for (layout in LanguageLayout.entries) {
+            assertEquals(layout.name, layout, IOSSpellCheckerService.layoutForLocale(layout.localeCode))
+            assertEquals(layout.name, layout, IOSSpellCheckerService.layoutForLocale(layout.localeCode.substringBefore('_')))
+            assertEquals(layout.name, layout, IOSSpellCheckerService.layoutForLocale(layout.localeCode.replace('_', '-')))
+        }
+        assertEquals(LanguageLayout.CYRILLIC, IOSSpellCheckerService.layoutForLocale("ru_RU"))
+        assertEquals(LanguageLayout.UKRAINIAN, IOSSpellCheckerService.layoutForLocale("uk_UA"))
+        assertEquals(LanguageLayout.ARABIC, IOSSpellCheckerService.layoutForLocale("ar_EG"))
+        assertEquals(LanguageLayout.QWERTY, IOSSpellCheckerService.layoutForLocale("en_GB"))
+        assertEquals(LanguageLayout.NORWEGIAN, IOSSpellCheckerService.layoutForLocale("no"))
+        assertNull(IOSSpellCheckerService.layoutForLocale("kk"))
+        assertNull(IOSSpellCheckerService.layoutForLocale(""))
+    }
+
+    @Test fun subtypesCoverEveryKeyboardLanguageWithLabels() {
+        val svc = Robolectric.setupService(IOSSpellCheckerService::class.java)
+        val parser = svc.resources.getXml(R.xml.spellchecker)
+        val subtypes = LinkedHashMap<String, String>()
+        val ns = "http://schemas.android.com/apk/res/android"
+        while (parser.next() != XmlPullParser.END_DOCUMENT) {
+            if (parser.eventType == XmlPullParser.START_TAG && parser.name == "subtype") {
+                val locale = parser.getAttributeValue(ns, "subtypeLocale") ?: continue
+                val labelRes = parser.getAttributeResourceValue(ns, "label", 0)
+                val label = if (labelRes != 0) svc.getString(labelRes) else parser.getAttributeValue(ns, "label").orEmpty()
+                subtypes[locale] = label
+            }
+        }
+        for (layout in LanguageLayout.entries) {
+            assertTrue("Missing subtype for ${layout.localeCode}", subtypes.containsKey(layout.localeCode))
+            assertEquals(layout, IOSSpellCheckerService.layoutForLocale(layout.localeCode))
+        }
+        assertTrue("Missing en_GB", subtypes.containsKey("en_GB"))
+        assertEquals("Russian label", "Russian (Русский)", subtypes["ru_RU"])
+        assertEquals(subtypes.size, subtypes.values.toSet().size)
+        for ((locale, label) in subtypes)
+            assertTrue("$locale has no useful label: $label", label.isNotBlank() && label != "iOS Keyboard")
+    }
+
+    @Test fun checksRussianWithTheRussianDictionaryAndLearnedWords() {
+        IOSSpellCheckerService.loadWaitMs = 90_000
+        val svc = Robolectric.setupService(IOSSpellCheckerService::class.java)
+        // A word the user taught the keyboard while typing in Russian (not in ru_words.txt).
+        UserDictionaryDb.getInstance(svc).insertOrIncrementWord("корректные", LanguageLayout.CYRILLIC.name)
+        val session = sessionFor(svc, "ru_RU")
+        fun check(w: String) = session.onGetSuggestions(TextInfo(w), 3)
+        for (ok in listOf("Я", "пишу", "корректные", "слова", "на", "русском", "языке"))
+            assertTrue(ok, (check(ok).suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY) != 0)
+        val typo = check("превет")
+        assertTrue("Russian typo attrs=${typo.suggestionsAttributes}",
+            (typo.suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO) != 0)
+        val fixes = (0 until typo.suggestionsCount).map { typo.getSuggestionAt(it) }
+        assertTrue("fixes=$fixes", fixes.contains("привет"))
+        val sentence = session.onGetSentenceSuggestionsMultiple(arrayOf(TextInfo("Я пишу превет слова")), 3)[0]
+        val flagged = (0 until sentence.suggestionsCount).map { sentence.getSuggestionsInfoAt(it) }
+            .count { (it.suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO) != 0 }
+        assertEquals(1, flagged)
+    }
+
+    @Test fun doesNotFlagLanguagesWithoutADictionaryOrUnknownLocale() {
+        val svc = Robolectric.setupService(IOSSpellCheckerService::class.java)
+        for (locale in listOf("hi_IN", "th_TH", "zh_CN", "ja_JP", "ko_KR", "xx_YY")) {
+            val session = sessionFor(svc, locale)
+            for (w in listOf("नमस्ते", "สวัสดี", "你好", "こんにちは", "안녕하세요", "recieve", "hello")) {
+                val info = session.onGetSuggestions(TextInfo(w), 3)
+                assertTrue("$locale $w attrs=${info.suggestionsAttributes}",
+                    (info.suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY) != 0)
+            }
+        }
+    }
+
+    /** Creates a real session bound to [locale] (the framework's InternalISpellCheckerSession is hidden from the SDK). */
+    private fun sessionFor(svc: IOSSpellCheckerService, locale: String): SpellCheckerService.Session {
+        val session = svc.createSession()
+        val internal = Class.forName("android.service.textservice.SpellCheckerService\$InternalISpellCheckerSession")
+        val listener = Class.forName("com.android.internal.textservice.ISpellCheckerSessionListener")
+        val ctor = internal.getConstructor(
+            String::class.java, listener, Bundle::class.java, SpellCheckerService.Session::class.java, Int::class.javaPrimitiveType
+        )
+        ctor.newInstance(locale, null, null, session, 0)
+        val m = session.javaClass.getDeclaredMethod("onCreate")
+        m.isAccessible = true
+        m.invoke(session)
+        return session
     }
 }

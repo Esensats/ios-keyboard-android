@@ -55,14 +55,25 @@ enum class LanguageLayout(val displayName: String, val localeCode: String) {
     fun upper(c: Char): String = if (this == TURKISH) c.toString().uppercase(java.util.Locale("tr")) else c.uppercase()
 
     companion object {
-        fun fromLocale(code: String): LanguageLayout {
-            // Exact locale match first ("de_DE"), then language-only match ("de", "en_GB").
-            val language = code.substringBefore('_').substringBefore('-').lowercase()
-            return entries.firstOrNull { it.localeCode.equals(code, ignoreCase = true) }
+        fun fromLocale(code: String): LanguageLayout = fromLocaleOrNull(code) ?: QWERTY
+
+        /**
+         * Exact locale match first ("de_DE"), then language-only match ("de", "en_GB").
+         * Returns null for locales the keyboard has no layout for ("kk", "cs_CZ"…).
+         */
+        fun fromLocaleOrNull(code: String): LanguageLayout? {
+            val raw = code.trim()
+            if (raw.isEmpty()) return null
+            val language = raw.substringBefore('_').substringBefore('-').lowercase()
+            return entries.firstOrNull { it.localeCode.equals(raw, ignoreCase = true) }
                 ?: entries.firstOrNull {
                     it.localeCode.substringBefore('_').substringBefore('-').equals(language, ignoreCase = true)
                 }
-                ?: QWERTY
+                ?: when (language) {
+                    "no" -> NORWEGIAN
+                    "in" -> INDONESIAN
+                    else -> null
+                }
         }
     }
 }
