@@ -33,9 +33,6 @@ class SuggestionStripView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     var onCandidateSelected: ((String) -> Unit)? = null
-    var onQuickPasteSelected: ((String) -> Unit)? = null
-    /** Tapped the generic Paste offer for a sensitive (redacted) clip. */
-    var onSensitivePasteSelected: (() -> Unit)? = null
     var onWritingToolsRequested: (() -> Unit)? = null
     var onClipboardRequested: (() -> Unit)? = null
     var onStatusTapped: (() -> Unit)? = null
@@ -57,13 +54,44 @@ class SuggestionStripView @JvmOverloads constructor(
     var incognito = false
         set(v) { if (field != v) { field = v; invalidate() } }
 
+    /** Accessories actually shown after measured narrow-screen degradation. */
+    private var renderedOrb = showOrb
+    private var renderedClipboard = showClipboardButton
+    private var renderedTools = showToolsButton
+    fun setRenderedAccessories(orb: Boolean, clipboard: Boolean, tools: Boolean) {
+        if (renderedOrb != orb || renderedClipboard != clipboard || renderedTools != tools) {
+            renderedOrb = orb; renderedClipboard = clipboard; renderedTools = tools
+            cancelGesture()
+            invalidate()
+        }
+    }
+
+    /** Inline autofill owns the centre lane: predictions/slot hits are suppressed. */
+    var inlineMode: Boolean = false
+        set(v) { if (field != v) { field = v; cancelGesture(); invalidate() } }
+
+    /** A centered quick-paste pill owns the centre lane (ordinary strip). */
+    var pasteOnlyMode: Boolean = false
+        set(v) { if (field != v) { field = v; cancelGesture(); invalidate() } }
+
+    val isAccentBarActive: Boolean get() = accentItems != null
+    val hasStatus: Boolean get() = status != null
+    val isLoupeShown: Boolean get() = loupeBefore != null
+
+    /** Cancel any pressed/held gesture (mode or visibility changed). */
+    fun cancelGesture() {
+        pressed = NONE
+        swiped = false
+        swipeDownX = 0f
+        swipeDownY = 0f
+        invalidate()
+    }
+
     private var theme: ThemeColors = ThemeColors.Light
     private val slots = arrayOf("", "", "")
     private var raw = ""
     private var autocorrectSlot = -1
     private var emojiSlot = -1
-    private var quickPaste: String? = null
-    private var quickPasteSensitive = false
     private var status: String? = null
     private var accentItems: List<String>? = null
     private var loupeBefore: String? = null
@@ -78,7 +106,6 @@ class SuggestionStripView @JvmOverloads constructor(
     private val slotRects = Array(3) { RectF() }
     private val orbRect = RectF()
     private val clipRect = RectF()
-    private val pasteRect = RectF()
     private val toolsRect = RectF()
     private val incognitoRect = RectF()
     private val toolsIcon: Drawable? by lazy { drawable("ic_more_vert") }
@@ -122,28 +149,6 @@ class SuggestionStripView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** The clip the bar offers to paste right now, if any. Null for a redacted offer. */
-    val quickPasteText: String? get() = quickPaste.takeUnless { quickPasteSensitive }
-
-    /** Tests: whether any Paste offer (clear text or redacted) is showing. */
-    fun hasQuickPasteOfferForTest(): Boolean = quickPaste != null || quickPasteSensitive
-
-    /** Tests: whether the current Paste offer hides its contents. */
-    fun quickPasteIsRedactedForTest(): Boolean = quickPasteSensitive
-
-    fun showQuickPaste(text: String?) {
-        quickPaste = text?.takeIf { it.isNotBlank() }
-        quickPasteSensitive = false
-        invalidate()
-    }
-
-    /** Generic, short-lived Paste action for a sensitive clip: no content is passed or drawn. */
-    fun showSensitivePaste() {
-        quickPaste = null
-        quickPasteSensitive = true
-        invalidate()
-    }
-
     fun setDictationStatus(text: String?) {
         status = text
         invalidate()
@@ -173,22 +178,22 @@ class SuggestionStripView @JvmOverloads constructor(
     private fun computeRects() {
         val h = height.toFloat()
         val w = width.toFloat()
-        val btn = 44f * d
-        var left = 6f * d
-        var right = w - 6f * d
+        val d = resources.displayMetrics.density
+        val orbPx = StripGeometry.ORB_WIDTH_DP * d
+        val clipPx = StripGeometry.CLIPBOARD_WIDTH_DP * d
+        val toolsPx = StripGeometry.TOOLS_WIDTH_DP * d
+        val eyePx = StripGeometry.EYE_WIDTH_DP * d
+        val pad = StripGeometry.OUTER_PAD_DP * d
+        var left = pad
+        var right = w - pad
         orbRect.setEmpty(); clipRect.setEmpty(); toolsRect.setEmpty(); incognitoRect.setEmpty()
-        if (showOrb) { orbRect.set(left, 0f, left + btn, h); left += btn }
-        if (incognito) { incognitoRect.set(left, 0f, left + 28f * d, h); left += 28f * d }
-        if (showClipboardButton) { clipRect.set(right - btn, 0f, right, h); right -= btn }
-        if (showToolsButton) { toolsRect.set(right - btn * 0.8f, 0f, right, h); right -= btn * 0.8f }
+        for (r in slotRects) r.setEmpty()
+        if (renderedOrb) { orbRect.set(left, 0f, left + orbPx, h); left += orbPx }
+        if (incognito) { incognitoRect.set(left, 0f, left + eyePx, h); left += eyePx }
+        if (renderedClipboard) { clipRect.set(right - clipPx, 0f, right, h); right -= clipPx }
+        if (renderedTools) { toolsRect.set(right - toolsPx, 0f, right, h); right -= toolsPx }
         val slotW = (right - left) / 3f
         for (i in 0..2) slotRects[i].set(left + slotW * i, 0f, left + slotW * (i + 1), h)
-        pasteRect.setEmpty()
-        // A fresh copy is offered whenever no word is being typed (iOS): over next-word
-        // guesses too; typing a word brings its suggestions back.
-        if (quickPaste != null || quickPasteSensitive) {
-            if (!hasSuggestions() || raw.isBlank()) pasteRect.set(left + 4f * d, h * 0.18f, right - 4f * d, h * 0.82f)
-        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -205,12 +210,12 @@ class SuggestionStripView @JvmOverloads constructor(
         accentItems?.let { drawAccentBar(canvas, it); return }
         loupeBefore?.let { drawLoupe(canvas, it, loupeAfter); return }
 
-        if (showOrb) {
+        if (renderedOrb) {
             val r = 12f * d
             SiriOrb.draw(canvas, orbRect.centerX(), orbRect.centerY(), if (pressed == ORB) r * 0.9f else r, theme.isDark,
                 if (pressed == ORB) theme.textSecondary else theme.suggestionStripText)
         }
-        if (showClipboardButton) {
+        if (renderedClipboard) {
             clipboardIcon?.let {
                 val s = (21f * d).toInt()
                 val cx = clipRect.centerX().toInt(); val cy = clipRect.centerY().toInt()
@@ -220,7 +225,7 @@ class SuggestionStripView @JvmOverloads constructor(
             }
         }
 
-        if (showToolsButton) toolsIcon?.let {
+        if (renderedTools) toolsIcon?.let {
             val s = (22f * d).toInt()
             val cx = toolsRect.centerX().toInt(); val cy = toolsRect.centerY().toInt()
             it.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
@@ -242,20 +247,7 @@ class SuggestionStripView @JvmOverloads constructor(
             return
         }
 
-        if (!pasteRect.isEmpty) {
-            fillPaint.color = if (pressed == PASTE) theme.selectionFill else theme.suggestionAutocorrectBackground
-            val r = pasteRect.height() / 2f
-            canvas.drawRoundRect(pasteRect, r, r, fillPaint)
-            val label = if (quickPasteSensitive) "Paste"
-                else {
-                    val qp = quickPaste ?: return
-                    "Paste  “${qp.take(160).replace('\n', ' ')}”"
-                }
-            drawText(canvas, label, pasteRect, theme.suggestionStripText, 15f)
-            return
-        }
-
-        if (!hasSuggestions()) return
+        if (inlineMode || pasteOnlyMode || !hasSuggestions()) return
         linePaint.color = theme.separator
         linePaint.strokeWidth = maxOf(1f, 0.75f * d)
         for (i in 1..2) {
@@ -392,8 +384,7 @@ class SuggestionStripView @JvmOverloads constructor(
         if (!orbRect.isEmpty && orbRect.contains(x, y)) return ORB
         if (!clipRect.isEmpty && clipRect.contains(x, y)) return CLIP
         if (!toolsRect.isEmpty && toolsRect.contains(x, y)) return TOOLS
-        if (!pasteRect.isEmpty && pasteRect.contains(x, y)) return PASTE
-        for (i in 0..2) if (slotRects[i].contains(x, y) && slots[i].isNotBlank()) return i
+        if (!inlineMode && !pasteOnlyMode) for (i in 0..2) if (!slotRects[i].isEmpty && slotRects[i].contains(x, y) && slots[i].isNotBlank()) return i
         return NONE
     }
 
@@ -432,8 +423,6 @@ class SuggestionStripView @JvmOverloads constructor(
                         ORB -> onWritingToolsRequested?.invoke()
                         CLIP -> onClipboardRequested?.invoke()
                         TOOLS -> onToolsRequested?.invoke()
-                        PASTE -> if (quickPasteSensitive) onSensitivePasteSelected?.invoke()
-                        else quickPaste?.let { onQuickPasteSelected?.invoke(it) }
                         STATUS -> onStatusTapped?.invoke()
                         else -> slots[p].takeIf { it.isNotBlank() }?.let { onCandidateSelected?.invoke(it) }
                     }
@@ -449,7 +438,6 @@ class SuggestionStripView @JvmOverloads constructor(
         private const val NONE = -1
         private const val ORB = 10
         private const val CLIP = 11
-        private const val PASTE = 12
         private const val STATUS = 13
         private const val TOOLS = 14
     }

@@ -803,3 +803,5 @@ Układ kazachski
 Litery kazachskie w osobnym górnym rzędzie lub po przytrzymaniu rosyjskich klawiszy
 Kompaktowy
 Osobny rząd
+Pokaż Wklej przez dwie minuty po skopiowaniu, także obok autouzupełniania.
+Wklej kod

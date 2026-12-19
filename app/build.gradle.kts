@@ -183,6 +183,9 @@ dependencies {
     // Preferences & Storage
     implementation("androidx.preference:preference-ktx:1.2.1")
 
+    // Inline autofill (API 30+): V1 styles and Renderer fixtures (public API only)
+    implementation("androidx.autofill:autofill:1.1.0")
+
     // Testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

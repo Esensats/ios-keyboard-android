@@ -76,6 +76,11 @@ Rebuild with `python3 tools/build_dictionaries.py <SymSpell files dir> <main_en_
 - `zh_pinyin.txt` (pinyin → words): from [CC-CEDICT](https://cc-cedict.org/) (CC BY-SA 4.0), ranked with
   FrequencyWords zh_cn counts (CC BY-SA 4.0). Rebuild both with `python3 tools/build_cjk.py`.
 
+## AndroidX Autofill
+Inline autofill V1 style and renderer helpers (`androidx.autofill:autofill:1.1.0`), used on
+Android 11+ under the Apache License 2.0, © The Android Open Source Project.
+https://developer.android.com/jetpack/androidx/releases/autofill
+
 ## Google ML Kit Translation
 On-device translation (`com.google.mlkit:translate`), used under the
 [ML Kit Terms of Service](https://developers.google.com/ml-kit/terms). Language packs are downloaded

@@ -803,3 +803,5 @@ Layout cazaque
 Letras cazaques em uma linha superior dedicada ou ao segurar as teclas russas
 Compacto
 Linha dedicada
+Mostrar Colar por dois minutos após copiar, inclusive ao lado do preenchimento automático.
+Colar código

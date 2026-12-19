@@ -803,5 +803,7 @@
 "Kazakh Layout": "Układ kazachski",
 "Kazakh letters on their own top row, or on hold popups of the Russian keys": "Litery kazachskie w osobnym górnym rzędzie lub po przytrzymaniu rosyjskich klawiszy",
 "Compact": "Kompaktowy",
-"Dedicated Row": "Osobny rząd"
+"Dedicated Row": "Osobny rząd",
+"Show Paste for two minutes after copying, including beside autofill.": "Pokaż Wklej przez dwie minuty po skopiowaniu, także obok autouzupełniania.",
+"Paste code": "Wklej kod"
 }

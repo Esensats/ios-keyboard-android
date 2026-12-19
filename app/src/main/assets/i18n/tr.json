@@ -803,5 +803,7 @@
 "Kazakh Layout": "Kazakça düzeni",
 "Kazakh letters on their own top row, or on hold popups of the Russian keys": "Kazak harfleri ayrı üst satırda veya Rus tuşlarını basılı tutarak",
 "Compact": "Kompakt",
-"Dedicated Row": "Ayrı satır"
+"Dedicated Row": "Ayrı satır",
+"Show Paste for two minutes after copying, including beside autofill.": "Kopyaladıktan sonra iki dakika boyunca Yapıştır'ı göster; otomatik doldurmanın yanında da.",
+"Paste code": "Kodu yapıştır"
 }

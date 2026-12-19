@@ -41,6 +41,9 @@ Run one class or one test:
 | Custom key fonts: checks on the file, drawing, delete, share | `CustomFontsTest` |
 | Updater picks the right APK (debug builds take debug APKs only) | `UpdaterApkChoiceTest` |
 | Privacy: no API keys in backups or share links | `PrivacyTest` |
+| Inline autofill style/request/layout/response lifetime/accessibility | `InlineAutofillStyleTest`, `StripLayoutTest`, `InlineAutofillBarTest`, `InlineContentClipViewTest`, `PasteChipAccessibilityTest`, `InlineAutofillShotsTest` |
+| Quick paste contract and clipboard v2 privacy | `ClipboardHelperV2Test`, `QuickPasteContractTest`, `FieldPrivacyRuntimeTest`, `ClipboardPrivacyTest` |
+| i18n, manifest/method XML and backup exclusions | `InlineAutofillPolicyTest`, `AppLanguageTest` |
 | AI errors show friendly messages | `AiErrorsTest`, `GeminiClientTest` |
 | Random taps never crash the keyboard | `MonkeyTest` |
 
@@ -72,8 +75,10 @@ Without the folder they still build and draw each screen, so a screen that crash
 
 ## On a real phone
 
-The desktop tests can't feel vibration, hear sounds or see the phone's own blur. Check these by
-hand on a phone with the debug APK:
+The desktop tests can't feel vibration, hear sounds or see the phone's own blur. The debug APK also
+includes a debug-only synthetic AutofillService and test form (`AutofillTestActivity`, in a separate
+`:editor` process) restricted to that form, plus `DebugPrefsActivity` for QA preference changes; they
+are not in release manifests. Check these by hand on a phone with the debug APK:
 
 1. Install over 1.5.8. Settings, themes and learned words are still there.
 2. Type a few sentences. The keys click and vibrate like iOS, and autocorrect and predictions work.

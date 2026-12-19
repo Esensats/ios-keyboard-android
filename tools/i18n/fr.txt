@@ -803,3 +803,5 @@ Disposition kazakhe
 Lettres kazakhes sur une rangée supérieure dédiée, ou en appui long sur les touches russes
 Compacte
 Rangée dédiée
+Affiche Coller pendant deux minutes après la copie, y compris à côté du remplissage automatique.
+Coller le code

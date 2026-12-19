@@ -803,3 +803,5 @@ Tata letak Kazakh
 Huruf Kazakh di baris atas khusus atau dengan menahan tombol Rusia
 Ringkas
 Baris khusus
+Tampilkan Tempel selama dua menit setelah menyalin, termasuk di samping isi otomatis.
+Tempel kode

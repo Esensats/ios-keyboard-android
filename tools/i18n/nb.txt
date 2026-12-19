@@ -803,3 +803,5 @@ Kasakhisk oppsett
 Kasakhiske bokstaver på en egen øverste rad eller ved å holde russiske taster
 Kompakt
 Egen rad
+Vis Lim inn i to minutter etter kopiering, også ved siden av autofyll.
+Lim inn kode

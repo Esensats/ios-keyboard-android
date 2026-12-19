@@ -48,7 +48,7 @@ class ClipboardPrivacyTest {
         cm.setPrimaryClip(clip)
         setClipTimestamp(cm.primaryClipDescription!!, timestamp ?: System.currentTimeMillis())
         val field = IOSInputMethodService::class.java.getDeclaredField("clipboardHelper").apply { isAccessible = true }
-        (field.get(h.service) as ClipboardManagerHelper).refresh()
+        (field.get(h.service) as ClipboardManagerHelper).onClipboardChangedForTest()
     }
 
     private fun setClipTimestamp(description: ClipDescription, timestamp: Long) {
@@ -62,13 +62,16 @@ class ClipboardPrivacyTest {
     }
 
     private fun tapBarCentre(h: TypingHarness) {
-        val st = h.strip
-        val x = st.width / 2f
-        val y = st.height / 2f
-        st.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, x, y, 0))
-        st.dispatchTouchEvent(MotionEvent.obtain(0, 40, MotionEvent.ACTION_UP, x, y, 0))
+        val chip = h.pasteChip
+        val x = chip.width / 2f
+        val y = chip.height / 2f
+        chip.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, x, y, 0))
+        chip.dispatchTouchEvent(MotionEvent.obtain(0, 40, MotionEvent.ACTION_UP, x, y, 0))
         h.idle(50)
     }
+
+    private fun hasOffer(h: TypingHarness) = h.service.hasQuickPasteOfferForTest() && h.pasteChip.hasOfferForTest()
+    private fun isRedacted(h: TypingHarness) = h.service.quickPasteRedactedForTest()
 
     private fun historyTexts() = ClipboardDatabase(app).getAllClips().map { it.text }
 
@@ -79,13 +82,13 @@ class ClipboardPrivacyTest {
         copy(h, text, timestamp = System.currentTimeMillis() - 5_000)
         h.idle(200); h.settle()
         assertEquals("recent clip offered in clear text", text, h.service.quickPasteForTest())
-        assertTrue(h.strip.hasQuickPasteOfferForTest())
-        assertFalse(h.strip.quickPasteIsRedactedForTest())
+        assertTrue(hasOffer(h))
+        assertFalse(isRedacted(h))
         assertTrue("ordinary clip kept in history", historyTexts().contains(text))
 
         h.idle(ClipboardManagerHelper.OFFER_FOR_MS)
         assertNull("offer expires after OFFER_FOR_MS", h.service.quickPasteForTest())
-        assertFalse(h.strip.hasQuickPasteOfferForTest())
+        assertFalse(hasOffer(h))
     }
 
     @Test fun staleMissingAndFutureTimestampsDoNotOffer() {
@@ -103,7 +106,7 @@ class ClipboardPrivacyTest {
             copy(h, "clip-$name", timestamp = timestamp)
             h.idle(200); h.settle()
             assertNull("$name clip must not be offered", h.service.quickPasteForTest())
-            assertFalse("$name clip must not show an offer", h.strip.hasQuickPasteOfferForTest())
+            assertFalse("$name clip must not show an offer", hasOffer(h))
         }
     }
 
@@ -116,12 +119,12 @@ class ClipboardPrivacyTest {
 
         assertTrue("sensitive clip not saved in history", historyTexts().none { it == secret })
         assertNull("no clear-text quick-paste text", h.service.quickPasteForTest())
-        assertTrue("generic Paste offer shown", h.strip.hasQuickPasteOfferForTest())
-        assertTrue("offer is redacted", h.strip.quickPasteIsRedactedForTest())
+        assertTrue("generic Paste offer shown", hasOffer(h))
+        assertTrue("offer is redacted", isRedacted(h))
 
         tapBarCentre(h)
         assertEquals("explicit paste still works", secret, h.text)
-        assertFalse("offer gone after paste", h.strip.hasQuickPasteOfferForTest())
+        assertFalse("offer gone after paste", hasOffer(h))
         assertTrue("still not saved after paste", historyTexts().none { it == secret })
     }
 
@@ -133,8 +136,8 @@ class ClipboardPrivacyTest {
         h.idle(200); h.settle()
         assertTrue(historyTexts().none { it == secret })
         assertNull(h.service.quickPasteForTest())
-        assertTrue(h.strip.hasQuickPasteOfferForTest())
-        assertTrue(h.strip.quickPasteIsRedactedForTest())
+        assertTrue(hasOffer(h))
+        assertTrue(isRedacted(h))
     }
 
     @Test fun sensitivePasteOfferExpires() {
@@ -142,9 +145,9 @@ class ClipboardPrivacyTest {
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
         copy(h, "one-time-code-482913", sensitive = true, timestamp = System.currentTimeMillis())
         h.idle(200); h.settle()
-        assertTrue(h.strip.hasQuickPasteOfferForTest())
+        assertTrue(hasOffer(h))
         h.idle(ClipboardManagerHelper.OFFER_FOR_MS + 1_000L)
-        assertFalse("generic sensitive offer is short-lived", h.strip.hasQuickPasteOfferForTest())
+        assertFalse("generic sensitive offer is short-lived", hasOffer(h))
         assertNull(h.service.quickPasteForTest())
     }
 
@@ -156,8 +159,8 @@ class ClipboardPrivacyTest {
         h.idle(200); h.settle()
         assertTrue("incognito does not save clipboard history", historyTexts().none { it == text })
         assertNull("incognito hides clear clipboard text", h.service.quickPasteForTest())
-        assertTrue("generic paste remains possible", h.strip.hasQuickPasteOfferForTest())
-        assertTrue(h.strip.quickPasteIsRedactedForTest())
+        assertTrue("generic paste remains possible", hasOffer(h))
+        assertTrue(isRedacted(h))
     }
 
     @Test fun passwordFieldDoesNotPersistOrExposeClearClipboard() {
@@ -170,7 +173,7 @@ class ClipboardPrivacyTest {
         h.idle(200); h.settle()
         assertTrue("password field does not save clipboard history", historyTexts().none { it == text })
         assertNull("password field hides clear clipboard text", h.service.quickPasteForTest())
-        assertTrue("generic paste remains possible", h.strip.hasQuickPasteOfferForTest())
-        assertTrue(h.strip.quickPasteIsRedactedForTest())
+        assertTrue("generic paste remains possible", hasOffer(h))
+        assertTrue(isRedacted(h))
     }
 }

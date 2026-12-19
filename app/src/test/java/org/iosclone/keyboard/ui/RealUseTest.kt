@@ -366,7 +366,7 @@ class KeyboardTouchTest {
         // Robolectric's clipboard shadow stamps clips with uptime instead of wall time.
         setClipTimestamp(cm.primaryClipDescription!!, System.currentTimeMillis())
         val field = org.iosclone.keyboard.service.IOSInputMethodService::class.java.getDeclaredField("clipboardHelper").apply { isAccessible = true }
-        (field.get(h.service) as org.iosclone.keyboard.clipboard.ClipboardManagerHelper).refresh()
+        (field.get(h.service) as org.iosclone.keyboard.clipboard.ClipboardManagerHelper).onClipboardChangedForTest()
     }
 
     private fun setClipTimestamp(description: android.content.ClipDescription, timestamp: Long) {
@@ -380,10 +380,10 @@ class KeyboardTouchTest {
     }
 
     private fun tapBarCentre(h: TypingHarness) {
-        val st = h.strip
-        val x = st.width / 2f; val y = st.height / 2f
-        st.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, x, y, 0))
-        st.dispatchTouchEvent(MotionEvent.obtain(0, 40, MotionEvent.ACTION_UP, x, y, 0))
+        val chip = h.pasteChip
+        val x = chip.width / 2f; val y = chip.height / 2f
+        chip.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, x, y, 0))
+        chip.dispatchTouchEvent(MotionEvent.obtain(0, 40, MotionEvent.ACTION_UP, x, y, 0))
         h.idle(50)
     }
 
@@ -393,10 +393,11 @@ class KeyboardTouchTest {
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
         val big = (1..6000).joinToString("") { "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"[(it * 7) % 64].toString() }
         copy(h, big); h.idle(200); h.settle()
-        assertEquals("offered in the bar", big, h.service.quickPasteForTest())
-        // Drawing the bar with it is quick (it used to measure the text letter by letter).
-        val bmp = android.graphics.Bitmap.createBitmap(h.strip.width, h.strip.height, android.graphics.Bitmap.Config.ARGB_8888)
-        val t0 = System.nanoTime(); repeat(10) { h.strip.draw(android.graphics.Canvas(bmp)) }
+        val preview = h.service.quickPasteForTest()
+        assertTrue("offered in the bar", preview != null && preview.length <= 160)
+        // Drawing the pill with it is quick.
+        val bmp = android.graphics.Bitmap.createBitmap(h.pasteChip.width.coerceAtLeast(1), h.pasteChip.height.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+        val t0 = System.nanoTime(); repeat(10) { h.pasteChip.draw(android.graphics.Canvas(bmp)) }
         val ms = (System.nanoTime() - t0) / 1e6 / 10
         assertTrue("bar draws in ${"%.1f".format(ms)} ms", ms < 40)
         tapBarCentre(h)

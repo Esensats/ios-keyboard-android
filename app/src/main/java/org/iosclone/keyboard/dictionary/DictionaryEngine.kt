@@ -827,6 +827,20 @@ class DictionaryEngine(private val context: Context) {
     /** Tests: forget the user's phrases (memory only). */
     fun resetPersonalForTest() = synchronized(personal) { personal.clear(); personalTotal.clear() }
 
+    /** Tests: true when no personal context/bigram is in memory. */
+    fun personalContextsEmptyForTest(): Boolean = synchronized(personal) { personal.isEmpty() && personalTotal.isEmpty() }
+
+    /**
+     * Entering a protected field (password/private, or after a redacted/code paste): drop
+     * in-memory pending learning and personal context so no protected text can become the
+     * context of a later word. Persisted user words stay; nothing is learned while protected.
+     */
+    fun clearSessionStateForPrivacy() {
+        synchronized(lock) { pending.clear() }
+        synchronized(personal) { personal.clear(); personalTotal.clear() }
+        undoManager.reset()
+    }
+
     private fun loadPersonal() {
         try {
             for ((ctx, list) in userDb.getAllBigrams()) for ((w, f) in list) addPersonal(ctx, w, f)

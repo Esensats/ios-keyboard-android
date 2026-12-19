@@ -803,3 +803,5 @@ Kasakhisk layout
 Kasakhiske bogstaver på en egen øverste række eller ved at holde russiske taster
 Kompakt
 Egen række
+Vis Paste i to minutter efter kopiering, også ved siden af autofill.
+Indsæt kode

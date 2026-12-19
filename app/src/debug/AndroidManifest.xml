@@ -15,5 +15,34 @@
                 <data android:scheme="ioskbtest" android:host="insets" />
             </intent-filter>
         </activity>
+
+        <!-- Debug-only synthetic inline-autofill provider: restricted to AutofillTestActivity. -->
+        <service
+            android:name="org.iosclone.keyboard.debugtools.SyntheticAutofillService"
+            android:exported="true"
+            android:label="Synthetic Autofill (debug)"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.autofill"
+                android:resource="@xml/autofill_service" />
+        </service>
+        <!-- Remote editor process so keyboard InputConnection calls are IPC. -->
+        <activity
+            android:name="org.iosclone.keyboard.debugtools.AutofillTestActivity"
+            android:exported="true"
+            android:label="Autofill Test"
+            android:process=":editor"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name="org.iosclone.keyboard.debugtools.SyntheticAutofillAuthActivity"
+            android:exported="false"
+            android:label="Synthetic Auth" />
+        <activity
+            android:name="org.iosclone.keyboard.debugtools.DebugPrefsActivity"
+            android:exported="true"
+            android:label="Debug Prefs" />
     </application>
 </manifest>

@@ -803,5 +803,7 @@
 "Kazakh Layout": "เลย์เอาต์คาซัค",
 "Kazakh letters on their own top row, or on hold popups of the Russian keys": "ตัวอักษรคาซัคในแถวบนสุดแยกต่างหาก หรือกดค้างที่ปุ่มรัสเซีย",
 "Compact": "กะทัดรัด",
-"Dedicated Row": "แถวแยก"
+"Dedicated Row": "แถวแยก",
+"Show Paste for two minutes after copying, including beside autofill.": "แสดงวางเป็นเวลาสองนาทีหลังคัดลอก รวมถึงข้างการกรอกอัตโนมัติ",
+"Paste code": "วางรหัส"
 }

@@ -143,6 +143,17 @@ class ToolsAndTranslateTest {
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("t", "Hola amigo. ¿Cómo estás?"))
+        // Robolectric stamps clips with uptime; set a plausible wall-clock timestamp.
+        try {
+            java.lang.Long::class.java
+            val clazz: Class<*> = android.content.ClipDescription::class.java
+            try {
+                clazz.getMethod("setTimestamp", java.lang.Long.TYPE).invoke(cm.primaryClipDescription!!, System.currentTimeMillis())
+            } catch (_: Exception) {
+                val f = clazz.getDeclaredField("mTimeStamp").apply { isAccessible = true }
+                f.setLong(cm.primaryClipDescription!!, System.currentTimeMillis())
+            }
+        } catch (_: Exception) {}
         h.service.startTranslate(); h.settle()
         val panel = h.service.translatePanelForTest()!!
         assertTrue("Paste offered while empty", panel.pasteShownForTest())
