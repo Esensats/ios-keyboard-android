@@ -82,6 +82,11 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean("predictive_text_enabled", true)
         set(value) = prefs.edit().putBoolean("predictive_text_enabled", value).apply()
 
+    /** Predictive key taps: use the word being typed to resolve taps between nearby keys (iOS style). */
+    var predictiveHitboxesEnabled: Boolean
+        get() = prefs.getBoolean("predictive_hitboxes_enabled", true)
+        set(value) = prefs.edit().putBoolean("predictive_hitboxes_enabled", value).apply()
+
     var gestureTypingEnabled: Boolean
         get() = prefs.getBoolean("gesture_typing_enabled", true)
         set(value) = prefs.edit().putBoolean("gesture_typing_enabled", value).apply()

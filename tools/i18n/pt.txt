@@ -747,3 +747,5 @@ Números e símbolos nas letras
 Um toque: segure q–p para 1–0 e as outras letras para símbolos como @ # & ( ) ! ?, pop-ups após 200 ms
 Números e símbolos agora estão nas letras
 Atraso dos pop-ups
+Toques preditivos nas teclas
+Use a palavra que está a escrever para adivinhar uma letra entre teclas

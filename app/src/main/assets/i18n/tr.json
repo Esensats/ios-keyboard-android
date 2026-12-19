@@ -747,5 +747,7 @@
 "Numbers & Symbols on Letters": "Harflerde sayılar ve semboller",
 "One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms": "Tek dokunuş: 1–0 için q–p'yi, @ # & ( ) ! ? gibi semboller için diğer harfleri basılı tutun, açılır pencereler 200 ms'de",
 "Numbers and symbols are now on the letter keys": "Sayılar ve semboller artık harf tuşlarında",
-"Popup Delay": "Açılır pencere gecikmesi"
+"Popup Delay": "Açılır pencere gecikmesi",
+"Predictive Key Taps": "Tahminli tuş dokunuşları",
+"Use the word you are typing to guess a letter between keys": "Yazdığınız kelimeyi kullanarak tuşlar arasındaki harfi tahmin edin"
 }

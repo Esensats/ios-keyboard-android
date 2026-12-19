@@ -747,3 +747,5 @@ Numbers & Symbols on Letters
 One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms
 Numbers and symbols are now on the letter keys
 Popup Delay
+Predictive Key Taps
+Use the word you are typing to guess a letter between keys

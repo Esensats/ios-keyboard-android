@@ -747,3 +747,5 @@ Siffror och symboler på bokstäver
 Ett tryck: håll q–p för 1–0 och övriga bokstäver för symboler som @ # & ( ) ! ?, popup efter 200 ms
 Siffror och symboler finns nu på bokstavstangenterna
 Popupfördröjning
+Prediktiva knapptryckningar
+Använd ordet du skriver för att gissa en bokstav mellan tangenter

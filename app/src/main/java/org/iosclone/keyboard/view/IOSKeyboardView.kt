@@ -23,6 +23,7 @@ import android.view.View
 import androidx.core.content.ContextCompat
 import org.iosclone.keyboard.audio.AudioHapticFeedback
 import org.iosclone.keyboard.audio.SoundType
+import org.iosclone.keyboard.dictionary.PredictiveHitResolver
 import org.iosclone.keyboard.gesture.GesturePathMatcher
 import org.iosclone.keyboard.gesture.GestureTrailRenderer
 import org.iosclone.keyboard.layout.KeyDefinition
@@ -849,6 +850,16 @@ class IOSKeyboardView @JvmOverloads constructor(
         }
     }
 
+    /** Effective key under a finger: geometric, or predicted when an ambiguous letter tap has cached probabilities. */
+    private fun resolveKeyAt(x: Float, y: Float): KeyDefinition? {
+        val l = layout ?: return null
+        if (!previewMode && preferences.predictiveHitboxesEnabled && preferences.predictiveTextEnabled) {
+            val probabilities = actionListener?.getPredictiveCharProbabilities()
+            if (!probabilities.isNullOrEmpty()) return PredictiveHitResolver.resolve(l, x, y, probabilities)
+        }
+        return l.findKeyAt(x, y)
+    }
+
     private fun onSingleTouch(event: MotionEvent): Boolean {
         val l = layout ?: return false
         val x = event.x
@@ -871,7 +882,7 @@ class IOSKeyboardView @JvmOverloads constructor(
                     actionListener?.onOneHandedModeChange(OneHandedMode.NORMAL)
                     return true
                 }
-                pressKey(l.findKeyAt(x, y))
+                pressKey(resolveKeyAt(x, y))
                 downKey = pressedKey
                 downAt = android.os.SystemClock.uptimeMillis()
                 invalidate()
@@ -968,7 +979,7 @@ class IOSKeyboardView @JvmOverloads constructor(
                 // A press that started on ⌫ stays on ⌫ (never slides onto a letter).
                 if (pk?.keyType == KeyType.DELETE) return true
                 // Sliding to another key (iOS commits the key under the finger on release)
-                val key = l.findKeyAt(x, y)
+                val key = resolveKeyAt(x, y)
                 if (key !== pressedKey) {
                     mainHandler.removeCallbacks(longPressRunnable)
                     mainHandler.removeCallbacks(backspaceRepeatRunnable)

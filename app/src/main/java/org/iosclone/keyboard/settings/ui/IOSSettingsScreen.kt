@@ -104,6 +104,7 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
     var autocorrect by remember { mutableStateOf(prefs.autocorrectEnabled) }
     var autoCapitalization by remember { mutableStateOf(prefs.autoCapitalizationEnabled) }
     var predictiveText by remember { mutableStateOf(prefs.predictiveTextEnabled) }
+    var predictiveHitboxes by remember { mutableStateOf(prefs.predictiveHitboxesEnabled) }
     var gestureTyping by remember { mutableStateOf(prefs.gestureTypingEnabled) }
     var doubleSpacePeriod by remember { mutableStateOf(prefs.doubleSpacePeriodEnabled) }
     var spacebarTrackpad by remember { mutableStateOf(prefs.spacebarTrackpadEnabled) }
@@ -851,6 +852,15 @@ private fun IOSSettingsScreenContent(prefs: KeyboardPreferences, onAutoUpdateCha
                     onCheckedChange = {
                         predictiveText = it
                         prefs.predictiveTextEnabled = it
+                    }
+                )
+                IOSSettingsToggleRow(
+                    title = "Predictive Key Taps",
+                    subtitle = "Use the word you are typing to guess a letter between keys",
+                    checked = predictiveHitboxes,
+                    onCheckedChange = {
+                        predictiveHitboxes = it
+                        prefs.predictiveHitboxesEnabled = it
                     }
                 )
                 IOSSettingsToggleRow(

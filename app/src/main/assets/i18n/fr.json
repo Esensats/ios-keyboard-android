@@ -747,5 +747,7 @@
 "Numbers & Symbols on Letters": "Chiffres et symboles sur les lettres",
 "One tap: hold q–p for 1–0 and the other letters for symbols like @ # & ( ) ! ?, with popups after 200 ms": "Une touche : maintenez q–p pour 1–0 et les autres lettres pour des symboles comme @ # & ( ) ! ?, bulles après 200 ms",
 "Numbers and symbols are now on the letter keys": "Les chiffres et symboles sont maintenant sur les lettres",
-"Popup Delay": "Délai des bulles"
+"Popup Delay": "Délai des bulles",
+"Predictive Key Taps": "Touches prédictives",
+"Use the word you are typing to guess a letter between keys": "Utilise le mot en cours de saisie pour deviner une lettre entre deux touches"
 }
