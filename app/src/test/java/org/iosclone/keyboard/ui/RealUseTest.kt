@@ -360,9 +360,23 @@ class KeyboardTouchTest {
         assertEquals("ok", h.text.lowercase())
     }
 
-    private fun copy(text: String) {
+    private fun copy(h: TypingHarness, text: String) {
         val cm = org.robolectric.RuntimeEnvironment.getApplication().getSystemService(android.content.ClipboardManager::class.java)
         cm.setPrimaryClip(android.content.ClipData.newPlainText("t", text))
+        // Robolectric's clipboard shadow stamps clips with uptime instead of wall time.
+        setClipTimestamp(cm.primaryClipDescription!!, System.currentTimeMillis())
+        val field = org.iosclone.keyboard.service.IOSInputMethodService::class.java.getDeclaredField("clipboardHelper").apply { isAccessible = true }
+        (field.get(h.service) as org.iosclone.keyboard.clipboard.ClipboardManagerHelper).refresh()
+    }
+
+    private fun setClipTimestamp(description: android.content.ClipDescription, timestamp: Long) {
+        try {
+            android.content.ClipDescription::class.java.getMethod("setTimestamp", java.lang.Long.TYPE)
+                .invoke(description, timestamp)
+        } catch (_: Exception) {
+            val f = android.content.ClipDescription::class.java.getDeclaredField("mTimeStamp").apply { isAccessible = true }
+            f.setLong(description, timestamp)
+        }
     }
 
     private fun tapBarCentre(h: TypingHarness) {
@@ -378,7 +392,7 @@ class KeyboardTouchTest {
         h.field.filters = arrayOf()   // the test field's own 5000-character cap (apps set their own)
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
         val big = (1..6000).joinToString("") { "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"[(it * 7) % 64].toString() }
-        copy(big); h.idle(200); h.settle()
+        copy(h, big); h.idle(200); h.settle()
         assertEquals("offered in the bar", big, h.service.quickPasteForTest())
         // Drawing the bar with it is quick (it used to measure the text letter by letter).
         val bmp = android.graphics.Bitmap.createBitmap(h.strip.width, h.strip.height, android.graphics.Bitmap.Config.ARGB_8888)
@@ -400,7 +414,7 @@ class KeyboardTouchTest {
     @Test fun clipMenuNeverTakesFocusFromTheApp() {
         val h = TypingHarness { clipboardAutoSuggest = true; clipboardHistoryEnabled = true }
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
-        copy("Testing the clipboard crashed bugs!!!!"); h.idle(200); h.settle()
+        copy(h, "Testing the clipboard crashed bugs!!!!"); h.idle(200); h.settle()
         // Clipboard icon at the end of the bar opens the drawer.
         val st = h.strip; val x = st.width - 20f; val y = st.height / 2f
         fun openDrawer() {
@@ -445,7 +459,7 @@ class KeyboardTouchTest {
     @Test fun aPastedClipIsNotOfferedAgain() {
         val h = TypingHarness { clipboardAutoSuggest = true }
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
-        copy("see you at 8"); h.idle(200); h.settle()
+        copy(h, "see you at 8"); h.idle(200); h.settle()
         assertEquals("see you at 8", h.service.quickPasteForTest())
         tapBarCentre(h)
         assertEquals("see you at 8", h.text)
@@ -455,7 +469,7 @@ class KeyboardTouchTest {
         h.service.onModeChange(KeyboardMode.LOWERCASE); h.settle()
         assertEquals(null, h.service.quickPasteForTest())
         // The app's own Paste menu also counts as pasting it.
-        copy("call me later"); h.idle(200); h.settle()
+        copy(h, "call me later"); h.idle(200); h.settle()
         assertEquals("call me later", h.service.quickPasteForTest())
         h.ic.commitText(" call me later", 1); h.idle(50)
         val end = h.field.text.length

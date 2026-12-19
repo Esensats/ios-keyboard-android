@@ -198,15 +198,16 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         getSharedPreferences("ios_keyboard_prefs", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(prefListener)
 
         org.iosclone.keyboard.settings.UpdateJobService.sync(this)
-        clipboardHelper.historyEnabled = { preferences.clipboardHistoryEnabled }
+        clipboardHelper.historyEnabled = { clipboardHistoryAllowed() }
         clipboardHelper.startListening()
-        clipboardHelper.onNewClipAvailable = { clip ->
+        clipboardHelper.onNewClipAvailable = { offer ->
             mainHandler.post {
-                if (preferences.clipboardAutoSuggest && clip != pastedClip) {
-                    clipOfferedAt = android.os.SystemClock.uptimeMillis()
-                    suggestionStripView?.showQuickPaste(clip)
-                    mainHandler.removeCallbacks(expireQuickPaste)
-                    mainHandler.postDelayed(expireQuickPaste, org.iosclone.keyboard.clipboard.ClipboardManagerHelper.OFFER_FOR_MS)
+                if (!preferences.clipboardAutoSuggest || offer.remainingMs <= 0) return@post
+                val redact = offer is ClipboardManagerHelper.Offer.Sensitive || isIncognito() || fieldIsPassword
+                when {
+                    redact -> showPasteOffer(text = null, sensitive = true, remainingMs = offer.remainingMs)
+                    offer is ClipboardManagerHelper.Offer.Text && offer.text != pastedClip ->
+                        showPasteOffer(text = offer.text, sensitive = false, remainingMs = offer.remainingMs)
                 }
             }
         }
@@ -570,6 +571,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 currentInputConnection?.commitText(pasteText, 1)
                 clipPasted(pasteText)
             }
+            onSensitivePasteSelected = { pasteSensitiveClip() }
             onClipboardRequested = { showClipboardDrawer() }
             onToolsRequested = { showToolsBar(null) }
             onStatusTapped = {
@@ -778,6 +780,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             inputVariation == EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
             inputVariation == EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
         autoCapEligibleField = inputClass == EditorInfo.TYPE_CLASS_TEXT && !noCapVariation
+        fieldIsPassword = inputClass == EditorInfo.TYPE_CLASS_TEXT && (
+            inputVariation == EditorInfo.TYPE_TEXT_VARIATION_PASSWORD ||
+            inputVariation == EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+            inputVariation == EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
         fieldNoLearning = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
         if (!restarting) fieldIncognitoOff = false
         fieldKind = if (inputClass != EditorInfo.TYPE_CLASS_TEXT) KeyboardLayoutFactory.FIELD_TEXT else when (inputVariation) {
@@ -802,6 +808,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
 
         applyNonVisualSettings()
+        expireStalePasteOffer()
 
         currentTheme = themeResolver.resolveTheme(preferences.themeMode)
         configureWindowTranslucency(window?.window)
@@ -860,14 +867,51 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** The last clip pasted (from the bar, the clipboard panel or the app's own Paste). */
     private var pastedClip: String? = null
-    private var clipOfferedAt = 0L
-    private val expireQuickPaste = Runnable { suggestionStripView?.showQuickPaste(null) }
+    /** Monotonic deadline of the current Paste offer. */
+    private var clipOfferExpiresAt = 0L
+    private val expireQuickPaste = Runnable {
+        clipOfferExpiresAt = 0L
+        suggestionStripView?.showQuickPaste(null)
+    }
+
+    /** Show a Paste offer for the remaining time since the clip was copied. */
+    private fun showPasteOffer(text: String?, sensitive: Boolean, remainingMs: Long) {
+        val remaining = minOf(remainingMs, ClipboardManagerHelper.OFFER_FOR_MS)
+        if (remaining <= 0) return
+        clipOfferExpiresAt = android.os.SystemClock.uptimeMillis() + remaining
+        if (sensitive) suggestionStripView?.showSensitivePaste() else suggestionStripView?.showQuickPaste(text)
+        mainHandler.removeCallbacks(expireQuickPaste)
+        mainHandler.postDelayed(expireQuickPaste, remaining)
+    }
+
+    private fun clearPasteOffer() {
+        mainHandler.removeCallbacks(expireQuickPaste)
+        clipOfferExpiresAt = 0L
+        suggestionStripView?.showQuickPaste(null)
+    }
 
     /** A clip was pasted: stop offering it (it isn't offered again after page switches). */
     private fun clipPasted(text: String) {
         pastedClip = text
-        mainHandler.removeCallbacks(expireQuickPaste)
-        suggestionStripView?.showQuickPaste(null)
+        clearPasteOffer()
+    }
+
+    /** Explicit paste of the current clipboard without retaining or learning its contents. */
+    private fun pasteSensitiveClip() {
+        clipboardText()?.takeIf { it.isNotEmpty() }?.let { currentInputConnection?.commitText(it, 1) }
+        clearPasteOffer()
+    }
+
+    /** Hide clear text when entering Incognito or a password field. */
+    private fun redactQuickPasteOffer() {
+        val strip = suggestionStripView ?: return
+        if (strip.quickPasteText != null) strip.showSensitivePaste()
+    }
+
+    /** Enforce the monotonic offer deadline when the bar is shown again. */
+    private fun expireStalePasteOffer() {
+        val deadline = clipOfferExpiresAt
+        if (deadline != 0L && android.os.SystemClock.uptimeMillis() >= deadline) clearPasteOffer()
     }
 
     /** The app pasted the offered clip itself (its own Paste menu): it shows up before the cursor. */
@@ -1151,7 +1195,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         suggestionStripView?.showToolsButton = preferences.toolsButtonInBar
         emojiPickerView?.applyTheme(currentTheme)
         emojiPickerView?.showMic = preferences.dictationEnabled && preferences.showMicKey
-        clipboardDrawerView?.historyEnabled = preferences.clipboardHistoryEnabled
+        clipboardDrawerView?.historyEnabled = clipboardHistoryAllowed()
         clipboardDrawerView?.applyTheme(currentTheme)
         writingToolsView?.applyTheme(currentTheme)
         translatePanel?.applyTheme(currentTheme)
@@ -1311,7 +1355,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
 
         contentContainer?.addView(clipboardDrawerView, 0)
-        clipboardDrawerView!!.historyEnabled = preferences.clipboardHistoryEnabled
+        clipboardDrawerView!!.historyEnabled = clipboardHistoryAllowed()
         clipboardDrawerView!!.applyTheme(currentTheme)
         return clipboardDrawerView!!
     }
@@ -2725,12 +2769,17 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** The field asked not to learn (private tabs), or Incognito is on. */
     private var fieldNoLearning = false
+    /** Password fields must not persist or show clipboard contents. */
+    private var fieldIsPassword = false
     /** Incognito turned off from the tools bar in a field that asked for it. */
     private var fieldIncognitoOff = false
     fun isIncognito() = preferences.incognitoMode || (preferences.autoIncognito && fieldNoLearning && !fieldIncognitoOff)
+    private fun clipboardHistoryAllowed() = preferences.clipboardHistoryEnabled && !isIncognito() && !fieldIsPassword
     private fun applyIncognito() {
         dictionaryEngine.incognito = isIncognito()
         suggestionStripView?.incognito = isIncognito()
+        if (isIncognito() || fieldIsPassword) redactQuickPasteOffer()
+        clipboardDrawerView?.historyEnabled = clipboardHistoryAllowed()
     }
 
     private fun toggleFloating() {

@@ -34,6 +34,8 @@ class SuggestionStripView @JvmOverloads constructor(
 
     var onCandidateSelected: ((String) -> Unit)? = null
     var onQuickPasteSelected: ((String) -> Unit)? = null
+    /** Tapped the generic Paste offer for a sensitive (redacted) clip. */
+    var onSensitivePasteSelected: (() -> Unit)? = null
     var onWritingToolsRequested: (() -> Unit)? = null
     var onClipboardRequested: (() -> Unit)? = null
     var onStatusTapped: (() -> Unit)? = null
@@ -61,6 +63,7 @@ class SuggestionStripView @JvmOverloads constructor(
     private var autocorrectSlot = -1
     private var emojiSlot = -1
     private var quickPaste: String? = null
+    private var quickPasteSensitive = false
     private var status: String? = null
     private var accentItems: List<String>? = null
     private var loupeBefore: String? = null
@@ -119,11 +122,25 @@ class SuggestionStripView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** The clip the bar offers to paste right now, if any. */
-    val quickPasteText: String? get() = quickPaste
+    /** The clip the bar offers to paste right now, if any. Null for a redacted offer. */
+    val quickPasteText: String? get() = quickPaste.takeUnless { quickPasteSensitive }
+
+    /** Tests: whether any Paste offer (clear text or redacted) is showing. */
+    fun hasQuickPasteOfferForTest(): Boolean = quickPaste != null || quickPasteSensitive
+
+    /** Tests: whether the current Paste offer hides its contents. */
+    fun quickPasteIsRedactedForTest(): Boolean = quickPasteSensitive
 
     fun showQuickPaste(text: String?) {
         quickPaste = text?.takeIf { it.isNotBlank() }
+        quickPasteSensitive = false
+        invalidate()
+    }
+
+    /** Generic, short-lived Paste action for a sensitive clip: no content is passed or drawn. */
+    fun showSensitivePaste() {
+        quickPaste = null
+        quickPasteSensitive = true
         invalidate()
     }
 
@@ -169,7 +186,9 @@ class SuggestionStripView @JvmOverloads constructor(
         pasteRect.setEmpty()
         // A fresh copy is offered whenever no word is being typed (iOS): over next-word
         // guesses too; typing a word brings its suggestions back.
-        quickPaste?.let { if (!hasSuggestions() || raw.isBlank()) pasteRect.set(left + 4f * d, h * 0.18f, right - 4f * d, h * 0.82f) }
+        if (quickPaste != null || quickPasteSensitive) {
+            if (!hasSuggestions() || raw.isBlank()) pasteRect.set(left + 4f * d, h * 0.18f, right - 4f * d, h * 0.82f)
+        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -224,11 +243,15 @@ class SuggestionStripView @JvmOverloads constructor(
         }
 
         if (!pasteRect.isEmpty) {
-            val qp = quickPaste ?: return
             fillPaint.color = if (pressed == PASTE) theme.selectionFill else theme.suggestionAutocorrectBackground
             val r = pasteRect.height() / 2f
             canvas.drawRoundRect(pasteRect, r, r, fillPaint)
-            drawText(canvas, "Paste  “${qp.take(160).replace('\n', ' ')}”", pasteRect, theme.suggestionStripText, 15f)
+            val label = if (quickPasteSensitive) "Paste"
+                else {
+                    val qp = quickPaste ?: return
+                    "Paste  “${qp.take(160).replace('\n', ' ')}”"
+                }
+            drawText(canvas, label, pasteRect, theme.suggestionStripText, 15f)
             return
         }
 
@@ -409,7 +432,8 @@ class SuggestionStripView @JvmOverloads constructor(
                         ORB -> onWritingToolsRequested?.invoke()
                         CLIP -> onClipboardRequested?.invoke()
                         TOOLS -> onToolsRequested?.invoke()
-                        PASTE -> quickPaste?.let { onQuickPasteSelected?.invoke(it) }
+                        PASTE -> if (quickPasteSensitive) onSensitivePasteSelected?.invoke()
+                        else quickPaste?.let { onQuickPasteSelected?.invoke(it) }
                         STATUS -> onStatusTapped?.invoke()
                         else -> slots[p].takeIf { it.isNotBlank() }?.let { onCandidateSelected?.invoke(it) }
                     }
