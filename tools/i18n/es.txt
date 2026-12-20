@@ -803,3 +803,5 @@ Diseño kazajo
 Letras kazajas en una fila superior propia o manteniendo pulsadas las teclas rusas
 Compacto
 Fila dedicada
+Muestra Pegar durante dos minutos después de copiar, también junto al autocompletado.
+Pegar código

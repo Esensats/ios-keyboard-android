@@ -15,3 +15,6 @@
 -keep class com.sun.jna.** { *; }
 -keepclassmembers class * extends com.sun.jna.** { public *; }
 -dontwarn java.awt.**
+
+# AndroidX Inline Autofill style/content bundles are Parcelables read by the system renderer.
+-keep class androidx.autofill.** { *; }

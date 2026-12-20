@@ -803,5 +803,7 @@
 "Kazakh Layout": "Disposition kazakhe",
 "Kazakh letters on their own top row, or on hold popups of the Russian keys": "Lettres kazakhes sur une rangée supérieure dédiée, ou en appui long sur les touches russes",
 "Compact": "Compacte",
-"Dedicated Row": "Rangée dédiée"
+"Dedicated Row": "Rangée dédiée",
+"Show Paste for two minutes after copying, including beside autofill.": "Affiche Coller pendant deux minutes après la copie, y compris à côté du remplissage automatique.",
+"Paste code": "Coller le code"
 }

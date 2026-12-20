@@ -803,5 +803,7 @@
 "Kazakh Layout": "कज़ाख़ लेआउट",
 "Kazakh letters on their own top row, or on hold popups of the Russian keys": "कज़ाख़ अक्षर अलग ऊपरी पंक्ति में या रूसी कुंजियों को दबाकर",
 "Compact": "संक्षिप्त",
-"Dedicated Row": "अलग पंक्ति"
+"Dedicated Row": "अलग पंक्ति",
+"Show Paste for two minutes after copying, including beside autofill.": "कॉपी करने के बाद दो मिनट तक पेस्ट दिखाएँ, ऑटोफ़िल के बगल में भी।",
+"Paste code": "कोड पेस्ट करें"
 }

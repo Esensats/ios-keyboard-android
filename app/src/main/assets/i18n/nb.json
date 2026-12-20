@@ -803,5 +803,7 @@
 "Kazakh Layout": "Kasakhisk oppsett",
 "Kazakh letters on their own top row, or on hold popups of the Russian keys": "Kasakhiske bokstaver på en egen øverste rad eller ved å holde russiske taster",
 "Compact": "Kompakt",
-"Dedicated Row": "Egen rad"
+"Dedicated Row": "Egen rad",
+"Show Paste for two minutes after copying, including beside autofill.": "Vis Lim inn i to minutter etter kopiering, også ved siden av autofyll.",
+"Paste code": "Lim inn kode"
 }

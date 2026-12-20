@@ -803,3 +803,5 @@ Kazakça düzeni
 Kazak harfleri ayrı üst satırda veya Rus tuşlarını basılı tutarak
 Kompakt
 Ayrı satır
+Kopyaladıktan sonra iki dakika boyunca Yapıştır'ı göster; otomatik doldurmanın yanında da.
+Kodu yapıştır

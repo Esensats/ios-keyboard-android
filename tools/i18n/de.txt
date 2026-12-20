@@ -803,3 +803,5 @@ Kasachische Tastatur
 Kasachische Buchstaben in einer eigenen oberen Reihe oder beim Halten der russischen Tasten
 Kompakt
 Eigene Reihe
+Zeige „Einfügen“ zwei Minuten nach dem Kopieren, auch neben dem Autofill.
+Code einfügen

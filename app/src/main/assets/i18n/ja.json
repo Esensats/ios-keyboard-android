@@ -803,5 +803,7 @@
 "Kazakh Layout": "カザフ語配列",
 "Kazakh letters on their own top row, or on hold popups of the Russian keys": "カザフ語の文字を専用の最上段に置くか、ロシア語キーの長押しで入力",
 "Compact": "コンパクト",
-"Dedicated Row": "専用段"
+"Dedicated Row": "専用段",
+"Show Paste for two minutes after copying, including beside autofill.": "コピー後2分間「ペースト」を表示（自動入力の横にも表示）",
+"Paste code": "コードをペースト"
 }

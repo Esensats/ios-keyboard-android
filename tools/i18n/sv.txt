@@ -803,3 +803,5 @@ Kazakisk layout
 Kazakiska bokstäver på en egen översta rad eller genom att hålla ryska tangenter
 Kompakt
 Egen rad
+Visa Klistra in i två minuter efter kopiering, även bredvid autofyll.
+Klistra in kod

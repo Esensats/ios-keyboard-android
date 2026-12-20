@@ -803,3 +803,5 @@ Kazachse indeling
 Kazachse letters op een eigen bovenste rij of door de Russische toetsen ingedrukt te houden
 Compact
 Eigen rij
+Toon Plakken twee minuten na kopiëren, ook naast automatisch invullen.
+Code plakken

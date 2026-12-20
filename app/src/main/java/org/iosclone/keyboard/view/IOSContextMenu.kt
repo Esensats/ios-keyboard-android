@@ -121,7 +121,7 @@ class IOSContextMenu(
             isFocusable = false
             isOutsideTouchable = true
             inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
-            setOnDismissListener { open.remove(this@IOSContextMenu) }
+            setOnDismissListener { open.remove(this@IOSContextMenu); onVisibilityChanged?.invoke() }
             elevation = 18f * d
             isClippingEnabled = false
         }
@@ -134,6 +134,7 @@ class IOSContextMenu(
         try {
             popup?.showAtLocation(anchorView, Gravity.NO_GRAVITY, x, y)
             open.add(this)
+            onVisibilityChanged?.invoke()
         } catch (_: Exception) {
         }
     }
@@ -144,11 +145,13 @@ class IOSContextMenu(
 
     companion object {
         private val open = java.util.Collections.newSetFromMap(java.util.WeakHashMap<IOSContextMenu, Boolean>())
+        @JvmStatic var onVisibilityChanged: (() -> Unit)? = null
 
         /** Closes any open menu (the keyboard is hiding, or a page changed). */
         fun dismissAll() {
             for (m in open.toList()) try { m.popup?.dismiss() } catch (_: Exception) {}
             open.clear()
+            onVisibilityChanged?.invoke()
         }
 
         fun anyOpenForTest(): Boolean = open.any { it.isShowing }

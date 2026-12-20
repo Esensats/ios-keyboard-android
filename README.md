@@ -109,7 +109,11 @@ Every Unicode 16 emoji in Apple's style, with skin tones and stickers. Search fi
 | --- | --- | --- |
 | ![](docs/screenshots/08_clipboard.png) | ![](docs/screenshots/24_clipboard_dark.png) | ![](docs/screenshots/27_clipboard_empty_light.png) |
 
-Something you just copied shows up in the prediction bar, ready to paste, for 2 minutes. Once you've pasted it, the bar stops offering it. Long copies (up to 100,000 characters) paste whole. Hold a clip to pin, copy or delete it.
+Something you just copied shows up as a centered **Paste** pill in the prediction bar, ready to paste, for 2 minutes. Once you've pasted it, the bar stops offering it. Long copies (up to 100,000 characters) paste whole with spaces and line breaks exact; the pill preview is only for display. Hold a clip in the clipboard history to pin, copy or delete it.
+
+On Android 11 and newer, password managers and other autofill providers can show their own suggestion chips in the same strip, between the keyboard controls. Host chips use the provider's content and fill through Android's autofill service; the keyboard does not read them and asks for no new permissions (no SMS or notification access). Chips scroll in one row, and a pinned provider action stays fixed only when it and a useful account chip still fit; otherwise everything stays in the provider's order in one row.
+
+Quick paste keeps privacy boundaries: password, incognito and private fields never save or preview copied text, and copies first seen in those fields stay as a generic **Paste** action. Marked or private clips are only pasted through the editor's own Paste action; the keyboard never reads their contents. Number-like codes (4–8 digits, or two groups of 3–4 digits separated by one space, no-break space, narrow no-break space or hyphen-minus) paste once without entering history or showing digits. The keyboard starts with an empty quick-paste state and never imports an old clipboard item at startup.
 
 ### Translate while you type
 | On-device translation |
@@ -245,6 +249,7 @@ Settings › Software Update checks GitHub. When there's a new version, a small 
 | Korean, Japanese, Chinese | Korean jamo join into syllables as you type; Japanese Romaji becomes kana, Chinese Pinyin becomes characters, and the bar offers the words (tap one) |
 | Caps lock | Double-tap shift |
 | Paste from history | Tap the clipboard icon in the prediction bar; hold a clip to pin, copy or delete it |
+| Quick paste / inline autofill | A copied item shows Paste in the strip for 2 minutes; on Android 11+ an autofill provider's chips appear beside it. Sensitive/private clips only use the editor's Paste action |
 | Search emoji | Tap **Search Emoji** and type |
 | Skin tones | Hold an emoji. Tap a tone to type it |
 | Send an emoji as an iOS sticker | Hold an emoji › **Insert as iOS Sticker** (to send a skin tone as a sticker, hold that tone first, then tap the button) |

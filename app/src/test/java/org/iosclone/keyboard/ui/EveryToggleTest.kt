@@ -103,10 +103,25 @@ class EveryToggleTest {
         val cm = h.service.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val db = ClipboardDatabase(h.service)
         db.clearAll()
-        cm.setPrimaryClip(ClipData.newPlainText("t", "first clip")); h.idle(100)
+        val helperField = org.iosclone.keyboard.service.IOSInputMethodService::class.java.getDeclaredField("clipboardHelper").apply { isAccessible = true }
+        val helper = helperField.get(h.service) as org.iosclone.keyboard.clipboard.ClipboardManagerHelper
+        fun copy(text: String, ts: Long) {
+            cm.setPrimaryClip(ClipData.newPlainText("t", text))
+            // Robolectric stamps uptime; give a plausible wall-clock timestamp for v2 validation.
+            val desc = cm.primaryClipDescription!!
+            try {
+                android.content.ClipDescription::class.java.getMethod("setTimestamp", java.lang.Long.TYPE).invoke(desc, ts)
+            } catch (_: Exception) {
+                android.content.ClipDescription::class.java.getDeclaredField("mTimeStamp").apply { isAccessible = true }.setLong(desc, ts)
+            }
+            helper.onClipboardChangedForTest()
+            h.idle(100); h.settle()
+        }
+        val now = System.currentTimeMillis()
+        copy("first clip", now - 2000)
         assertTrue(db.getAllClips().any { it.text == "first clip" })
         live(h) { clipboardHistoryEnabled = false }
-        cm.setPrimaryClip(ClipData.newPlainText("t", "secret clip")); h.idle(100)
+        copy("secret clip", now - 1000)
         assertTrue(db.getAllClips().none { it.text == "secret clip" })
     }
 

@@ -803,3 +803,5 @@ Kazakh Layout
 Kazakh letters on their own top row, or on hold popups of the Russian keys
 Compact
 Dedicated Row
+Show Paste for two minutes after copying, including beside autofill.
+Paste code

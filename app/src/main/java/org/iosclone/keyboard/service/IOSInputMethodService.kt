@@ -25,7 +25,10 @@ import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputMethodSubtype
+import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.graphics.ColorUtils
@@ -34,6 +37,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.iosclone.keyboard.audio.AudioHapticFeedback
 import org.iosclone.keyboard.audio.SoundType
+import org.iosclone.keyboard.clipboard.ClipKind
+import org.iosclone.keyboard.clipboard.ClipIdentity
+import org.iosclone.keyboard.clipboard.ClipState
 import org.iosclone.keyboard.clipboard.ClipboardManagerHelper
 import org.iosclone.keyboard.dictation.DictationPermissionActivity
 import org.iosclone.keyboard.dictation.VoiceDictationEngine
@@ -52,7 +58,17 @@ import org.iosclone.keyboard.theme.ThemeColors
 import org.iosclone.keyboard.view.ClipboardDrawerView
 import org.iosclone.keyboard.view.EmojiPickerView
 import org.iosclone.keyboard.view.IOSContextMenu
+import org.iosclone.keyboard.view.ToolsBar
 import org.iosclone.keyboard.view.IOSKeyboardView
+import org.iosclone.keyboard.view.InlineAutofillBar
+import org.iosclone.keyboard.view.InlineLayoutMode
+import org.iosclone.keyboard.view.PasteChipMode
+import org.iosclone.keyboard.view.PasteChipView
+import org.iosclone.keyboard.view.ProviderChipMetric
+import org.iosclone.keyboard.view.StripGeometry
+import org.iosclone.keyboard.view.StripLayout
+import org.iosclone.keyboard.view.StripLayoutInput
+import org.iosclone.keyboard.view.StripLayoutResult
 import org.iosclone.keyboard.view.SuggestionStripView
 import org.iosclone.keyboard.writingtools.WritingToolsPanelView
 
@@ -81,6 +97,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private var panelDrawable: LiquidGlassPanelDrawable? = null
     private var keyPopupOverlayView: org.iosclone.keyboard.view.KeyPopupOverlayView? = null
     private var suggestionStripView: SuggestionStripView? = null
+    private var stripHost: FrameLayout? = null
+    private var pasteChipView: PasteChipView? = null
+    private var inlineBar: InlineAutofillBar? = null
     private var contentContainer: LinearLayout? = null
     private var keyboardView: IOSKeyboardView? = null
     private var emojiPickerView: EmojiPickerView? = null
@@ -97,6 +116,38 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     // State
     private var currentMode = KeyboardMode.LOWERCASE
+
+    // Inline autofill / quick-paste lifecycle and privacy state
+    private var inputActive = false
+    private var windowHiddenState = false
+    private var inputEpoch = 0L
+    private var viewEpoch = 0L
+    private var responseGeneration = 0L
+    private var fieldEpoch = 0L
+    /** Fail closed until a field's EditorInfo is known. */
+    private var fieldPrivacyRestricted = true
+    private var postSecretPasteProtected = false
+    private var fieldContextKnown = false
+    private var hasCreatedInputView = false
+    private var pendingInlineSlots: List<InlineAutofillBar.BarSlot>? = null
+    private var pendingSlotsInputEpoch = -1L
+    private var inlineSyncScheduled = false
+    private var inlineSyncInProgress = false
+    private var lastRequestMaxChipWidthPx = 0
+    private var lastInlineStripActive = false
+    private var lastModalBlock = false
+    private var dispatchingPaste = false
+    private var lastProtectedState = false
+    private var pasteTapDownOffer: ClipState.Offer? = null
+    private var pasteTapDownFieldEpoch = -1L
+    private var pasteTapDownInputEpoch = -1L
+    private var pasteTapDownViewEpoch = -1L
+    private var currentPasteIdentity: ClipIdentity? = null
+    private var pasteExpireRunnable: Runnable? = null
+    private var accessibilityManager: AccessibilityManager? = null
+    private var touchExplorationListener: AccessibilityManager.TouchExplorationStateChangeListener? = null
+    private val inlineSyncRunnable = Runnable { inlineSyncScheduled = false; syncInlineNow() }
+    private val inputProtected: Boolean get() = fieldPrivacyRestricted || postSecretPasteProtected || isIncognito()
 
     /** Whether the current text field is suitable for auto-capitalization (no passwords/URIs/e-mails). */
     private var autoCapEligibleField = false
@@ -134,6 +185,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             // Prediction / autocorrect toggles show straight away in the bar.
             if (!preferences.predictiveTextEnabled) suggestionStripView?.clearSuggestions()
             else if (wordBuffer.isEmpty()) updateNextWordPredictions() else updateSuggestions()
+            if (::clipboardHelper.isInitialized) clipboardHelper.onContextChanged()
+            requestInlineSync()
         }
     }
 
@@ -211,28 +264,37 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         getSharedPreferences("ios_keyboard_prefs", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(prefListener)
 
         org.iosclone.keyboard.settings.UpdateJobService.sync(this)
-        clipboardHelper.historyEnabled = { clipboardHistoryAllowed() }
-        clipboardHelper.startListening()
-        clipboardHelper.onNewClipAvailable = { offer ->
-            mainHandler.post {
-                if (!preferences.clipboardAutoSuggest || offer.remainingMs <= 0) return@post
-                val redact = offer is ClipboardManagerHelper.Offer.Sensitive || isIncognito() || fieldIsPassword
-                when {
-                    redact -> showPasteOffer(text = null, sensitive = true, remainingMs = offer.remainingMs)
-                    offer is ClipboardManagerHelper.Offer.Text && offer.text != pastedClip ->
-                        showPasteOffer(text = offer.text, sensitive = false, remainingMs = offer.remainingMs)
-                }
-            }
+        // Configure privacy, history, settings and callbacks BEFORE registering the listener.
+        clipboardHelper.isMasked = { clipboardMaskedForHelper() }
+        clipboardHelper.isCopyContextProtected = { clipboardCopyContextProtectedForHelper() }
+        clipboardHelper.historyEnabled = { preferences.clipboardHistoryEnabled && !inputProtected && !isIncognito() }
+        clipboardHelper.suggestionsEnabled = { preferences.clipboardAutoSuggest }
+        clipboardHelper.onStateChanged = { state ->
+            if (Looper.myLooper() == Looper.getMainLooper()) handleClipState(state)
+            else mainHandler.post { handleClipState(clipboardHelper.snapshot()) }
         }
+        clipboardHelper.startListening()
+
+        accessibilityManager = getSystemService(AccessibilityManager::class.java)
+        touchExplorationListener = AccessibilityManager.TouchExplorationStateChangeListener { enabled ->
+            if (enabled) retireInlineForTouchExploration()
+        }.also { l -> try { accessibilityManager?.addTouchExplorationStateChangeListener(l) } catch (_: Throwable) {} }
+
+        ToolsBar.onVisibilityChanged = { requestInlineSync() }
+        IOSContextMenu.onVisibilityChanged = { requestInlineSync() }
 
         // Dictation
         voiceDictationEngine.textBeforeProvider = {
-            liveDictation.clearLive()
-            try { currentInputConnection?.getTextBeforeCursor(64, 0)?.toString() ?: "" } catch (_: Exception) { "" }
+            if (inputProtected) "" else {
+                liveDictation.clearLive()
+                try { currentInputConnection?.getTextBeforeCursor(64, 0)?.toString() ?: "" } catch (_: Exception) { "" }
+            }
         }
         voiceDictationEngine.onTextRecognized = { text ->
-            liveDictation.final(text)
-            updateNextWordPredictions()
+            if (!inputProtected) {
+                liveDictation.final(text)
+                updateNextWordPredictions()
+            }
         }
         voiceDictationEngine.onCommandRecognized = { command ->
             val ic = currentInputConnection
@@ -256,12 +318,17 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             }
         }
         voiceDictationEngine.onPartialTextRecognized = { partial ->
-            suggestionStripView?.setDictationStatus(partial)
-            // iOS: the words appear in the field as they're spoken.
-            if (!wtDescribeActive && !emojiSearchActive) liveDictation.partial(partial)
+            if (inputProtected) {
+                liveDictation.clearLive()
+            } else {
+                suggestionStripView?.setDictationStatus(partial)
+                requestInlineSync()
+                // iOS: the words appear in the field as they're spoken.
+                if (!wtDescribeActive && !emojiSearchActive) liveDictation.partial(partial)
+            }
         }
         voiceDictationEngine.onStatusChanged = { status ->
-            if (voiceDictationEngine.isDictationActive) suggestionStripView?.setDictationStatus(status)
+            if (voiceDictationEngine.isDictationActive) { suggestionStripView?.setDictationStatus(status); requestInlineSync() }
         }
         voiceDictationEngine.onPermissionNeeded = { requestAudioPermission() }
         voiceDictationEngine.enginePreference = {
@@ -278,6 +345,325 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     override fun onConfigureWindow(win: Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) {
         super.onConfigureWindow(win, isFullscreen, isCandidatesOnly)
         configureWindowTranslucency(win)
+    }
+
+    // ---------------------------------------------------------------- inline autofill (API 30+)
+
+    override fun onCreateInlineSuggestionsRequest(uiExtras: android.os.Bundle): InlineSuggestionsRequest? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        if (!inputActive || windowHiddenState || isTouchExplorationOn()) return null
+        return try {
+            val density = resources.displayMetrics.density
+            val stripWidth = stripHost?.width?.takeIf { it > 0 }
+                ?: rootLayout?.width?.takeIf { it > 0 }
+                ?: resources.displayMetrics.widthPixels
+            val rtl = isKeyboardRtl()
+            val theme = themeResolver.resolveTheme(preferences.themeMode)
+            val maxW = inlineMaxChipWidthPx(stripWidth, density)
+            lastRequestMaxChipWidthPx = maxW
+            inlineBar?.configure(
+                StripGeometry.px(StripGeometry.STRIP_HEIGHT_DP.toFloat(), density),
+                StripGeometry.px(StripGeometry.CHIP_HEIGHT_DP.toFloat(), density),
+                maxW, density
+            )
+            inlineBar?.rtl = rtl
+            org.iosclone.keyboard.autofill.InlineAutofillPlatform.buildRequest(
+                this, theme, stripWidth, rtl, uiExtras,
+                resources.configuration.fontScale, density, false
+            )
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** Tests: replace platform response conversion so pending-path tests can deliver deterministic slots. */
+    @Volatile var inlineSlotsFactoryForTest: ((InlineSuggestionsResponse) -> List<InlineAutofillBar.BarSlot>)? = null
+
+    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        if (!inputActive || windowHiddenState) return false
+        if (isTouchExplorationOn()) {
+            retireInlineForTouchExploration()
+            return false
+        }
+        responseGeneration++
+        val density = resources.displayMetrics.density
+        val chipPx = StripGeometry.px(StripGeometry.CHIP_HEIGHT_DP.toFloat(), density)
+        val slots = try {
+            inlineSlotsFactoryForTest?.invoke(response)
+                ?: org.iosclone.keyboard.autofill.InlineAutofillPlatform.responseToSlots(this, response, chipPx)
+        } catch (_: Throwable) { emptyList() }
+        val bar = inlineBar
+        if (bar == null) {
+            if (slots.isEmpty()) {
+                pendingInlineSlots = null
+                pendingSlotsInputEpoch = -1L
+            } else {
+                // Response arrived before the input view exists: store for initial creation.
+                pendingInlineSlots = slots
+                pendingSlotsInputEpoch = inputEpoch
+            }
+            requestInlineSync()
+            return true
+        }
+        pendingInlineSlots = null
+        bar.submitResponse(slots)
+        requestInlineSync()
+        return true
+    }
+
+    private fun isTouchExplorationOn(): Boolean = try {
+        accessibilityManager?.isTouchExplorationEnabled == true
+    } catch (_: Throwable) { false }
+
+    private fun retireInlineForTouchExploration() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        responseGeneration++
+        pendingInlineSlots = null
+        pendingSlotsInputEpoch = -1L
+        inlineBar?.clearAll()
+        suggestionStripView?.inlineMode = false
+        suggestionStripView?.pasteOnlyMode = false
+        suggestionStripView?.cancelGesture()
+        requestInlineSync()
+        if (!preferences.predictiveTextEnabled) suggestionStripView?.clearSuggestions()
+        else if (!inputProtected) { if (wordBuffer.isEmpty()) updateNextWordPredictions() else updateSuggestions() }
+    }
+
+    private fun inlineMaxChipWidthPx(stripWidthPx: Int, density: Float): Int {
+        val minW = (StripGeometry.MIN_CHIP_WIDTH_DP * density).roundToInt()
+        val maxChip = (StripGeometry.MAX_CHIP_WIDTH_DP * density).roundToInt()
+        val sixtyEight = kotlin.math.floor(0.68f * stripWidthPx).toInt()
+        val capped = minOf(maxChip, sixtyEight.coerceAtLeast((120f * density).roundToInt()))
+        return maxOf(minW, capped)
+    }
+
+    private fun isKeyboardRtl(): Boolean =
+        org.iosclone.keyboard.i18n.I18n.isRtl || currentLanguage == LanguageLayout.ARABIC
+
+    private fun cancelInlineSync() {
+        mainHandler.removeCallbacks(inlineSyncRunnable)
+        inlineSyncScheduled = false
+    }
+
+    private fun requestInlineSync() {
+        if (inlineSyncScheduled) return
+        inlineSyncScheduled = true
+        mainHandler.post(inlineSyncRunnable)
+    }
+
+    private fun onInlineBarChanged() {
+        if (Looper.myLooper() == Looper.getMainLooper() && rootLayout?.isInLayout != true && !inlineSyncInProgress) {
+            syncInlineNow()
+        } else {
+            requestInlineSync()
+        }
+    }
+
+    /** Modal/transient blockers that hide both inline chips and the quick-paste pill. */
+    private fun isModalStripBlockerActive(): Boolean {
+        if (!inputActive || windowHiddenState) return true
+        if (emojiPickerView?.visibility == View.VISIBLE ||
+            clipboardDrawerView?.visibility == View.VISIBLE ||
+            writingToolsView?.visibility == View.VISIBLE ||
+            translateActive) return true
+        if (languageOverlay?.isShowing == true) return true
+        if (ToolsBar.anyShowing() || IOSContextMenu.anyOpenForTest()) return true
+        if (suggestionStripView?.isAccentBarActive == true || suggestionStripView?.hasStatus == true) return true
+        if (isComposing() || cjkCandidates.isNotEmpty()) return true
+        if (suggestionStripView?.isLoupeShown == true) return true
+        if (keyPopupOverlayView?.cursorLoupe?.visible == true || keyboardView?.isTrackpadMode == true) return true
+        if (stripHost?.visibility == View.GONE) return true
+        return false
+    }
+
+    private fun emptyStripPlan(): StripLayoutResult = StripLayoutResult(
+        showOrb = preferences.writingToolsEnabled,
+        showClipboard = preferences.showClipboardButton,
+        showTools = preferences.toolsButtonInBar,
+        showIncognito = isIncognito(),
+        contentLeftPx = 0, contentRightPx = 0,
+        pasteMode = null, pasteLeftPx = 0, pasteWidthPx = 0,
+        inlineActive = false, inlineMode = InlineLayoutMode.NONE,
+        scrollIndices = emptyList(), pinnedIndices = emptyList(),
+        scrollLaneLeftPx = 0, scrollLaneRightPx = 0, scrollContentViewWidthPx = 0,
+        centerSingle = false, pinnedLeftPx = 0, pinnedWidthPx = 0
+    )
+
+    private fun syncInlineNow() {
+        if (inlineSyncInProgress) { requestInlineSync(); return }
+        inlineSyncInProgress = true
+        try {
+            val host = stripHost ?: return
+            val bar = inlineBar
+            val chip = pasteChipView
+            val modalBlock = isModalStripBlockerActive()
+            val touchExploration = isTouchExplorationOn()
+            val activeNow = inputActive && !windowHiddenState
+            val rtl = isKeyboardRtl()
+            val density = resources.displayMetrics.density
+            val stripHeight = StripGeometry.px(StripGeometry.STRIP_HEIGHT_DP.toFloat(), density)
+
+            if (bar != null) {
+                bar.rtl = rtl
+                val blocked = !activeNow || modalBlock || postSecretPasteProtected || touchExploration
+                if (blocked) {
+                    if (!bar.isSuspendedForTest()) bar.setSuspended(true)
+                } else if (bar.isSuspendedForTest()) {
+                    bar.setSuspended(false)
+                }
+            }
+            if (!activeNow) {
+                chip?.setShown(false)
+                bar?.applyPlan(emptyStripPlan())
+                suggestionStripView?.inlineMode = false
+                suggestionStripView?.pasteOnlyMode = false
+                suggestionStripView?.setRenderedAccessories(
+                    preferences.writingToolsEnabled, preferences.showClipboardButton, preferences.toolsButtonInBar
+                )
+                lastInlineStripActive = false
+                lastModalBlock = modalBlock
+                return
+            }
+
+            val offer = clipboardHelper.snapshot() as? ClipState.Offer
+            // While typing a word with predictions, predictions keep the strip (iOS); otherwise
+            // the centered PasteChipView owns the centre content area.
+            val typingWithSuggestions = wordBuffer.isNotEmpty() && suggestionStripView?.hasSuggestions() == true
+            val hidePaste = modalBlock || offer == null || typingWithSuggestions
+            val inlineBlocked = modalBlock || postSecretPasteProtected || touchExploration
+            val metrics = if (!inlineBlocked && bar != null) bar.chipMetrics().map { ProviderChipMetric(it.widthPx, it.pinned) } else emptyList()
+            val inlinePending = !inlineBlocked && bar?.isPendingForTest() == true
+            val inlineActive = !inlineBlocked && (metrics.isNotEmpty() || inlinePending)
+            val width = host.width
+
+            if (width <= 0) {
+                suggestionStripView?.setRenderedAccessories(
+                    preferences.writingToolsEnabled, preferences.showClipboardButton, preferences.toolsButtonInBar
+                )
+                suggestionStripView?.inlineMode = false
+                suggestionStripView?.pasteOnlyMode = false
+                chip?.setShown(false)
+                bar?.applyPlan(emptyStripPlan())
+                return
+            }
+
+            // Bind/clear the chip offer BEFORE measuring natural widths so a freshly created
+            // input view (rotation/rebuild) plans labels correctly and keeps accessories.
+            if (chip != null) {
+                if (offer == null) {
+                    chip.clearOffer()
+                } else {
+                    chip.setRtl(rtl)
+                    chip.setOffer(offer.kind, if (offer.kind == ClipKind.ORDINARY) offer.preview else null)
+                }
+            }
+            val pasteNatural = if (offer != null && !hidePaste) chip?.naturalWidths() ?: emptyMap() else emptyMap()
+            val input = StripLayoutInput(
+                widthPx = width,
+                density = density,
+                rtl = rtl,
+                configuredOrb = preferences.writingToolsEnabled,
+                configuredClipboard = preferences.showClipboardButton,
+                configuredTools = preferences.toolsButtonInBar,
+                incognito = isIncognito(),
+                chips = metrics,
+                inlinePending = inlinePending,
+                reserveProviderPx = bar?.reserveProviderPx ?: 0,
+                pasteKind = if (!hidePaste) offer.kind else null,
+                pasteNaturalWidths = pasteNatural
+            )
+            val plan = StripLayout.compute(input)
+
+            suggestionStripView?.setRenderedAccessories(plan.showOrb, plan.showClipboard, plan.showTools)
+            val stripInline = plan.inlineActive && !inlineBlocked
+            // Inline content owns horizontal drags: disable strip/paste undo-redo swipes.
+            val swipeHandler: ((Int) -> Unit)? =
+                if (!stripInline && preferences.swipeUndoRedo) { dir -> undoRedo(redo = dir > 0) } else null
+            suggestionStripView?.onSwipe = swipeHandler
+            pasteChipView?.onSwipe = swipeHandler
+            val pasteVisible = offer != null && !hidePaste && plan.pasteMode != null && plan.pasteWidthPx > 0
+            val pasteOnly = pasteVisible && !stripInline
+            val modeChanged = suggestionStripView?.inlineMode != stripInline ||
+                suggestionStripView?.pasteOnlyMode != pasteOnly || lastModalBlock != modalBlock
+            suggestionStripView?.inlineMode = stripInline
+            suggestionStripView?.pasteOnlyMode = pasteOnly
+            if (modeChanged) suggestionStripView?.cancelGesture()
+
+            if (chip != null && offer != null) {
+                if (!pasteVisible) {
+                    chip.setShown(false)
+                } else {
+                    val mode = plan.pasteMode!!
+                    chip.setDisplayMode(mode, plan.pasteWidthPx, stripHeight)
+                    val gravity = Gravity.TOP or Gravity.LEFT
+                    val cur = chip.layoutParams as? FrameLayout.LayoutParams
+                    if (cur == null || cur.gravity != gravity || cur.leftMargin != plan.pasteLeftPx ||
+                        cur.topMargin != 0 || cur.width != plan.pasteWidthPx || cur.height != stripHeight) {
+                        val lp = cur ?: FrameLayout.LayoutParams(plan.pasteWidthPx, stripHeight, gravity)
+                        lp.gravity = gravity
+                        lp.leftMargin = plan.pasteLeftPx
+                        lp.topMargin = 0
+                        lp.width = plan.pasteWidthPx
+                        lp.height = stripHeight
+                        chip.layoutParams = lp
+                    }
+                    val dir = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+                    if (chip.layoutDirection != dir) chip.layoutDirection = dir
+                    chip.setShown(true)
+                }
+            }
+
+            if (bar != null) {
+                bar.applyPlan(if (inlineActive) plan else emptyStripPlan())
+                updateInlineZOrder(bar)
+            }
+
+            if (lastInlineStripActive && !stripInline && !modalBlock && activeNow) {
+                if (!preferences.predictiveTextEnabled) suggestionStripView?.clearSuggestions()
+                else if (wordBuffer.isEmpty()) updateNextWordPredictions() else updateSuggestions()
+            }
+            lastInlineStripActive = stripInline
+            lastModalBlock = modalBlock
+        } catch (_: Throwable) {
+            // Never crash the keyboard over inline UI state.
+        } finally {
+            inlineSyncInProgress = false
+        }
+    }
+
+    /** Lower remote surfaces only when a key popup / floating loupe really overlaps a chip. */
+    private fun updateInlineZOrder(bar: InlineAutofillBar) {
+        val overlay = keyPopupOverlayView
+        if (overlay == null || bar.isSuspendedForTest()) { bar.setSurfacesOnTop(true); return }
+        val views = bar.displayedViewsForTest()
+        if (views.isEmpty()) { bar.setSurfacesOnTop(true); return }
+        val popup = android.graphics.RectF()
+        if (!overlay.activePopupBounds(popup)) { bar.setSurfacesOnTop(true); return }
+        val ol = IntArray(2); overlay.getLocationInWindow(ol)
+        popup.offset(ol[0].toFloat(), ol[1].toFloat())
+        var intersects = false
+        val loc = IntArray(2)
+        for (v in views) {
+            if (v.visibility != View.VISIBLE || v.width <= 0 || v.height <= 0) continue
+            v.getLocationInWindow(loc)
+            val r = android.graphics.RectF(loc[0].toFloat(), loc[1].toFloat(), loc[0].toFloat() + v.width, loc[1].toFloat() + v.height)
+            if (android.graphics.RectF.intersects(popup, r)) { intersects = true; break }
+        }
+        bar.setSurfacesOnTop(!intersects)
+    }
+
+    /** Clear local inline/paste UI when the input view/window becomes inactive (not retained). */
+    private fun retireInputUiForInactive() {
+        cancelInlineSync()
+        responseGeneration++
+        pendingInlineSlots = null
+        pendingSlotsInputEpoch = -1L
+        inlineBar?.clearAll()
+        pasteChipView?.cancelPressed()
+        pasteChipView?.setShown(false)
+        suggestionStripView?.inlineMode = false
+        suggestionStripView?.cancelGesture()
     }
 
     private fun configureWindowTranslucency(win: Window?) {
@@ -521,6 +907,19 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     override fun onCreateInputView(): View {
         org.iosclone.keyboard.i18n.I18n.init(this)
         builtLanguage = org.iosclone.keyboard.i18n.I18n.current
+        // Clear the old host BEFORE replacing references: cancel timers/posts, detach every
+        // staged/displayed/held inline view and invalidate epochs. Replacement clears pending.
+        cancelInlineSync()
+        inlineBar?.onChipsChanged = null
+        inlineBar?.clearAll()
+        pasteChipView?.clearOffer()
+        inlineBar = null
+        pasteChipView = null
+        stripHost = null
+        suggestionStripView = null
+        if (hasCreatedInputView) pendingInlineSlots = null
+        viewEpoch++
+        hasCreatedInputView = true
         // Panels are built lazily inside the old view tree: start them afresh.
         emojiPickerView = null; clipboardDrawerView = null; writingToolsView = null; translatePanel = null
         configureWindowTranslucency(window?.window)
@@ -553,6 +952,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         keyPopupOverlayView = org.iosclone.keyboard.view.KeyPopupOverlayView(this).apply {
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
             setTheme(currentTheme)
+            onActivePopupChanged = { requestInlineSync() }
         }
         frame.addView(keyPopupOverlayView)
 
@@ -576,15 +976,17 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         rootLayout?.addView(floatHandle)
 
-        // 1. Prediction bar
-        suggestionStripView = SuggestionStripView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (46 * density).toInt())
+        // 1. Prediction strip host: SuggestionStripView + inline bar (API 30+) + real PasteChipView
+        val stripHeight = StripGeometry.px(StripGeometry.STRIP_HEIGHT_DP.toFloat(), density)
+        val host = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, stripHeight)
+            clipChildren = true
+            clipToPadding = true
+        }
+        stripHost = host
+        val strip = SuggestionStripView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
             onCandidateSelected = { candidate -> commitCandidate(candidate) }
-            onQuickPasteSelected = { pasteText ->
-                currentInputConnection?.commitText(pasteText, 1)
-                clipPasted(pasteText)
-            }
-            onSensitivePasteSelected = { pasteSensitiveClip() }
             onClipboardRequested = { showClipboardDrawer() }
             onToolsRequested = { showToolsBar(null) }
             onStatusTapped = {
@@ -594,7 +996,42 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             onWritingToolsRequested = { openWritingTools() }
             onSwipe = if (preferences.swipeUndoRedo) { dir -> undoRedo(redo = dir > 0) } else null
         }
-        rootLayout?.addView(suggestionStripView)
+        suggestionStripView = strip
+        host.addView(strip)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val stripWidthPx = lastRequestMaxChipWidthPx.takeIf { it > 0 }?.let {
+                (it / 0.68f).toInt().coerceAtLeast(resources.displayMetrics.widthPixels / 4)
+            } ?: resources.displayMetrics.widthPixels
+            val maxW = inlineMaxChipWidthPx(resources.displayMetrics.widthPixels.coerceAtLeast(stripWidthPx), density)
+            val bar = InlineAutofillBar(this).apply {
+                layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+                configure(stripHeight, StripGeometry.px(StripGeometry.CHIP_HEIGHT_DP.toFloat(), density), maxW, density)
+                rtl = isKeyboardRtl()
+                clipSetter = { v, r -> org.iosclone.keyboard.autofill.InlineAutofillPlatform.applyClip(v, r) }
+                zOrderSetter = { v, onTop -> org.iosclone.keyboard.autofill.InlineAutofillPlatform.setZOrder(v, onTop) }
+                onChipsChanged = { onInlineBarChanged() }
+            }
+            inlineBar = bar
+            host.addView(bar)
+        }
+        val chip = PasteChipView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(0, stripHeight, Gravity.TOP or Gravity.LEFT)
+            applyTheme(currentTheme)
+            onPasteRequested = { pasteQuickOffer() }
+            onPressStart = {
+                pasteTapDownOffer = clipboardHelper.snapshot() as? ClipState.Offer
+                pasteTapDownFieldEpoch = fieldEpoch
+                pasteTapDownInputEpoch = inputEpoch
+                pasteTapDownViewEpoch = viewEpoch
+            }
+            onSwipe = if (preferences.swipeUndoRedo) { dir -> undoRedo(redo = dir > 0) } else null
+        }
+        pasteChipView = chip
+        host.addView(chip)
+        rootLayout?.addView(host)
+        host.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (r - l != or - ol || b - t != ob - ot) requestInlineSync()
+        }
 
         // 3. Content: emoji / clipboard panels stacked above the key area
         contentContainer = LinearLayout(this).apply {
@@ -628,6 +1065,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
         updateKeyboardLayout()
         applyCurrentTheme()
+        // Initial view creation consumes a response stored before the view existed for the
+        // same input epoch; replacement cleared pending earlier.
+        val pending = pendingInlineSlots
+        if (pending != null && pendingSlotsInputEpoch == inputEpoch && inlineBar != null) {
+            pendingInlineSlots = null
+            inlineBar?.submitResponse(pending)
+        }
+        requestInlineSync()
         return container
     }
 
@@ -749,15 +1194,30 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
-        punctSpaceRemoved = null
+        inputEpoch++
+        fieldEpoch++
+        pendingInlineSlots = null
+        pendingSlotsInputEpoch = -1L
+        responseGeneration++
+        cancelInlineSync()
+        inlineBar?.clearAll()
+        pasteChipView?.cancelPressed()
         super.onStartInput(attribute, restarting)
+        // Establish field privacy BEFORE any clipboard work/refresh.
+        deriveFieldPrivacy(attribute, restarting)
+        punctSpaceRemoved = null
         wordBuffer.clear()
         currentWordTouches.clear()
         predictiveCharProbabilities = emptyMap()
+        editingFrom = null
+        cursorWordFix = null
         suggestionStripView?.clearSuggestions()
+        applyFieldPrivacyState()
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        inputActive = true
+        windowHiddenState = false
         if (!restarting) editHistory.clear()
         ensureLanguagePacks(currentLanguage)
         if (!restarting) org.iosclone.keyboard.settings.FirstRun.restoreAfterUpdate(this, preferences)
@@ -794,24 +1254,31 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             inputVariation == EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
             inputVariation == EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
         autoCapEligibleField = inputClass == EditorInfo.TYPE_CLASS_TEXT && !noCapVariation
-        fieldIsPassword = inputClass == EditorInfo.TYPE_CLASS_TEXT && (
+        fieldIsPassword = (inputClass == EditorInfo.TYPE_CLASS_TEXT && (
             inputVariation == EditorInfo.TYPE_TEXT_VARIATION_PASSWORD ||
             inputVariation == EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
-            inputVariation == EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
+            inputVariation == EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)) ||
+            (inputClass == EditorInfo.TYPE_CLASS_NUMBER && inputVariation == EditorInfo.TYPE_NUMBER_VARIATION_PASSWORD)
         fieldNoLearning = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
         if (!restarting) fieldIncognitoOff = false
+        deriveFieldPrivacy(info, restarting)
+        if (inputProtected) enterProtectedRuntime()
+        autoCapEligibleField = autoCapEligibleField && !inputProtected
         fieldKind = if (inputClass != EditorInfo.TYPE_CLASS_TEXT) KeyboardLayoutFactory.FIELD_TEXT else when (inputVariation) {
             EditorInfo.TYPE_TEXT_VARIATION_URI -> KeyboardLayoutFactory.FIELD_URL
             EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> KeyboardLayoutFactory.FIELD_EMAIL
             else -> KeyboardLayoutFactory.FIELD_TEXT
         }
-        val autoCapWanted = preferences.autoCapitalizationEnabled && autoCapEligibleField
-        val textBeforeCursor = try { currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() } catch (e: Exception) { null }
+        val autoCapWanted = preferences.autoCapitalizationEnabled && autoCapEligibleField && !inputProtected
+        val textBeforeCursor = if (inputProtected) null else try {
+            currentInputConnection?.getTextBeforeCursor(48, 0)?.toString()
+        } catch (e: Exception) { null }
 
         // Number / phone fields open on the 123 page like iOS.
         val numericField = inputClass == EditorInfo.TYPE_CLASS_NUMBER || inputClass == EditorInfo.TYPE_CLASS_PHONE
         currentMode = when {
             numericField -> KeyboardMode.NUMERIC
+            inputProtected -> KeyboardMode.LOWERCASE
             // Auto-Capitalization off wins over the app's own caps hints (issue #5).
             !autoCapWanted -> KeyboardMode.LOWERCASE
             isCapCharacters -> KeyboardMode.CAPS_LOCK
@@ -822,7 +1289,10 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
 
         applyNonVisualSettings()
-        expireStalePasteOffer()
+        fieldContextKnown = true
+        clipboardHelper.markContextKnown()
+        applyIncognito()
+        clipboardHelper.onContextChanged()
 
         currentTheme = themeResolver.resolveTheme(preferences.themeMode)
         configureWindowTranslucency(window?.window)
@@ -831,6 +1301,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         updateKeyboardLayout()
         showMainKeyboard()
         updateNextWordPredictions()
+        requestInlineSync()
         // Coming back from the microphone permission screen: start what the user asked for.
         if (dictationAfterPermission && voiceDictationEngine.hasAudioPermission()) {
             dictationAfterPermission = false
@@ -842,6 +1313,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (inputProtected) {
+            // Composition handling stays safe; no history, heuristics, fixups or predictions.
+            if (isComposing() && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) resetComposition(commit = true)
+            if (liveDictation.showingLive && (newSelStart != newSelEnd || newSelEnd != candidatesEnd)) liveDictation.userEdited()
+            return
+        }
         if (preferences.swipeUndoRedo) recordHistory()
         // "word ." → "word." leaves the cursor where it was; any other move ends the backspace undo.
         if (punctSpaceRemoved != null && (newSelStart != oldSelStart || newSelEnd != newSelStart)) punctSpaceRemoved = null
@@ -868,6 +1345,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
      * one wasn't a word and the new one is (and they start alike), learn that fix.
      */
     private fun learnFromEdit(finalWord: String) {
+        if (inputProtected) { editingFrom = null; return }
         val from = editingFrom ?: return
         editingFrom = null
         val to = finalWord.trim()
@@ -879,65 +1357,225 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     // ---------------------------------------------------------------- paste offer
 
-    /** The last clip pasted (from the bar, the clipboard panel or the app's own Paste). */
-    private var pastedClip: String? = null
-    /** Monotonic deadline of the current Paste offer. */
-    private var clipOfferExpiresAt = 0L
-    private val expireQuickPaste = Runnable {
-        clipOfferExpiresAt = 0L
-        suggestionStripView?.showQuickPaste(null)
-    }
-
-    /** Show a Paste offer for the remaining time since the clip was copied. */
-    private fun showPasteOffer(text: String?, sensitive: Boolean, remainingMs: Long) {
-        val remaining = minOf(remainingMs, ClipboardManagerHelper.OFFER_FOR_MS)
-        if (remaining <= 0) return
-        clipOfferExpiresAt = android.os.SystemClock.uptimeMillis() + remaining
-        if (sensitive) suggestionStripView?.showSensitivePaste() else suggestionStripView?.showQuickPaste(text)
-        mainHandler.removeCallbacks(expireQuickPaste)
-        mainHandler.postDelayed(expireQuickPaste, remaining)
-    }
-
-    private fun clearPasteOffer() {
-        mainHandler.removeCallbacks(expireQuickPaste)
-        clipOfferExpiresAt = 0L
-        suggestionStripView?.showQuickPaste(null)
-    }
-
-    /** A clip was pasted: stop offering it (it isn't offered again after page switches). */
-    private fun clipPasted(text: String) {
-        pastedClip = text
-        clearPasteOffer()
-    }
-
-    /** Explicit paste of the current clipboard without retaining or learning its contents. */
-    private fun pasteSensitiveClip() {
-        clipboardText()?.takeIf { it.isNotEmpty() }?.let { currentInputConnection?.commitText(it, 1) }
-        clearPasteOffer()
-    }
-
-    /** Hide clear text when entering Incognito or a password field. */
-    private fun redactQuickPasteOffer() {
-        val strip = suggestionStripView ?: return
-        if (strip.quickPasteText != null) strip.showSensitivePaste()
-    }
-
-    /** Enforce the monotonic offer deadline when the bar is shown again. */
-    private fun expireStalePasteOffer() {
-        val deadline = clipOfferExpiresAt
-        if (deadline != 0L && android.os.SystemClock.uptimeMillis() >= deadline) clearPasteOffer()
-    }
-
-    /** The app pasted the offered clip itself (its own Paste menu): it shows up before the cursor. */
+    /** The app pasted an offered ordinary clip itself (digest match only; not protected). */
     private fun noticeAppPaste() {
-        val offered = suggestionStripView?.quickPasteText ?: return
-        val probe = offered.takeLast(64)
-        val before = try { currentInputConnection?.getTextBeforeCursor(probe.length, 0)?.toString() } catch (_: Exception) { null } ?: return
-        if (before == probe) clipPasted(offered)
+        if (inputProtected) return
+        val offer = clipboardHelper.snapshot() as? ClipState.Offer ?: return
+        if (offer.kind != ClipKind.ORDINARY) return
+        val before = try { currentInputConnection?.getTextBeforeCursor(64, 0)?.toString() } catch (_: Exception) { null } ?: return
+        if (clipboardHelper.consumeIfTailMatches(before)) requestInlineSync()
     }
 
-    /** Tests: the clip the bar is offering. */
-    fun quickPasteForTest(): String? = suggestionStripView?.quickPasteText
+    /** Sync the real PasteChipView with the helper's explicit state and schedule expiry. */
+    private fun handleClipState(state: ClipState) {
+        try {
+            val offer = state as? ClipState.Offer
+            val previousIdentity = currentPasteIdentity
+            currentPasteIdentity = offer?.identity
+            val chip = pasteChipView
+            if (offer == null) {
+                chip?.cancelPressed()
+                chip?.clearOffer()
+                cancelPasteExpiry()
+            } else {
+                if (previousIdentity != offer.identity) chip?.cancelPressed()
+                chip?.setOffer(offer.kind, if (offer.kind == ClipKind.ORDINARY) offer.preview else null)
+                schedulePasteExpiry(offer)
+            }
+            requestInlineSync()
+        } catch (e: Exception) {
+            Log.w(tag, "handleClipState failed")
+        }
+    }
+
+    private fun schedulePasteExpiry(offer: ClipState.Offer) {
+        cancelPasteExpiry()
+        val remaining = (offer.deadlineElapsedMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        if (remaining <= 0L) { clipboardHelper.refresh(); return }
+        val r = Runnable { clipboardHelper.refresh() }
+        pasteExpireRunnable = r
+        mainHandler.postDelayed(r, remaining)
+    }
+
+    private fun cancelPasteExpiry() {
+        pasteExpireRunnable?.let { mainHandler.removeCallbacks(it) }
+        pasteExpireRunnable = null
+    }
+
+    private fun clipboardMaskedForHelper(): Boolean = !fieldContextKnown || fieldPrivacyRestricted || isIncognito()
+    private fun clipboardCopyContextProtectedForHelper(): Boolean =
+        !fieldContextKnown || fieldPrivacyRestricted || postSecretPasteProtected || isIncognito()
+
+    /** Optional/redacted quick-paste offer tests: ordinary preview, or null for redacted. */
+    fun quickPasteForTest(): String? {
+        val offer = clipboardHelper.snapshot() as? ClipState.Offer ?: return null
+        return if (offer.kind == ClipKind.ORDINARY) offer.preview else null
+    }
+
+    fun quickPasteRedactedForTest(): Boolean =
+        (clipboardHelper.snapshot() as? ClipState.Offer)?.kind == ClipKind.REDACTED
+
+    fun hasQuickPasteOfferForTest(): Boolean = clipboardHelper.snapshot() is ClipState.Offer
+
+    fun clipStateForTest(): ClipState = clipboardHelper.snapshot()
+
+    fun pasteChipForTest(): PasteChipView? = pasteChipView
+
+    fun inlineBarForTest(): InlineAutofillBar? = inlineBar
+
+    fun stripHostForTest(): FrameLayout? = stripHost
+    fun keyPopupOverlayForTest() = keyPopupOverlayView
+
+    fun inlineEpochsForTest(): LongArray = longArrayOf(inputEpoch, viewEpoch, fieldEpoch, responseGeneration)
+
+    fun inlineSyncForTest() = syncInlineNow()
+
+    fun requestInlineSyncForTest() = requestInlineSync()
+
+    /**
+     * Tap contract for the quick-paste pill: revalidate identity/mask/settings/editor and
+     * epochs; dispatch exactly one command; never inspect the field to confirm.
+     */
+    private fun pasteQuickOffer() {
+        val downOffer = pasteTapDownOffer
+        val capField = if (downOffer != null) pasteTapDownFieldEpoch else fieldEpoch
+        val capInput = if (downOffer != null) pasteTapDownInputEpoch else inputEpoch
+        val capView = if (downOffer != null) pasteTapDownViewEpoch else viewEpoch
+        pasteTapDownOffer = null
+        if (dispatchingPaste) return
+        val offer = clipboardHelper.snapshot() as? ClipState.Offer ?: run { abortPasteRevalidation(); return }
+        // A finger down on A must not paste B on release: identity and epochs captured at
+        // touch-down must still match the current offer and input/view/field epochs.
+        if (downOffer == null || downOffer.identity != offer.identity) {
+            abortPasteRevalidation(); return
+        }
+        val ic = currentInputConnection
+        val now = android.os.SystemClock.elapsedRealtime()
+        fun stillValid(): Boolean =
+            currentInputConnection != null && currentInputConnection === ic &&
+                fieldEpoch == capField && inputEpoch == capInput && viewEpoch == capView &&
+                inputActive && !windowHiddenState && preferences.clipboardAutoSuggest &&
+                now < offer.deadlineElapsedMs && !isModalStripBlockerActive() &&
+                (clipboardHelper.snapshot() as? ClipState.Offer)?.identity == offer.identity
+        if (ic == null || !stillValid() || !clipboardHelper.metadataMatches(offer.identity, offer.kind)) {
+            abortPasteRevalidation(); return
+        }
+        dispatchingPaste = true
+        try {
+            when (offer.kind) {
+                ClipKind.ORDINARY -> {
+                    val raw = clipboardHelper.readVerifiedPayload(offer.identity, ClipKind.ORDINARY)
+                    if (raw == null || raw.length > ClipboardManagerHelper.MAX_CLIP_CHARS ||
+                        ClipboardManagerHelper.isCodeLike(ClipboardManagerHelper.trimUnicode(raw)) || !stillValid()) {
+                        abortPasteRevalidation(); return
+                    }
+                    val ok = try { ic.commitText(raw, 1) } catch (_: Exception) { false }
+                    if (ok == true) clipboardHelper.consume(offer.identity) else clipboardHelper.refresh()
+                }
+                ClipKind.CODE -> {
+                    val raw = clipboardHelper.readVerifiedPayload(offer.identity, ClipKind.CODE)
+                    if (raw == null || raw.length > ClipboardManagerHelper.MAX_CLIP_CHARS ||
+                        !ClipboardManagerHelper.isCodeLike(ClipboardManagerHelper.trimUnicode(raw)) || !stillValid()) {
+                        abortPasteRevalidation(); return
+                    }
+                    enterPostSecretPasteProtection()
+                    val ok = try { ic.commitText(raw, 1) } catch (_: Exception) { false }
+                    if (ok == true) clipboardHelper.consume(offer.identity) else clipboardHelper.refresh()
+                    clipboardHelper.onContextChanged()
+                    requestInlineSync()
+                }
+                ClipKind.REDACTED -> {
+                    // Never read the marked/private payload; only ask the editor to Paste.
+                    enterPostSecretPasteProtection()
+                    if (!stillValid()) { abortPasteRevalidation(); return }
+                    val ok = try { ic.performContextMenuAction(android.R.id.paste) } catch (_: Exception) { false }
+                    // true = IPC dispatch requested (not confirmed insertion); false keeps offer.
+                    if (ok == true) clipboardHelper.consume(offer.identity) else clipboardHelper.refresh()
+                    clipboardHelper.onContextChanged()
+                    requestInlineSync()
+                }
+            }
+        } finally {
+            dispatchingPaste = false
+        }
+    }
+
+    private fun abortPasteRevalidation() {
+        pasteChipView?.cancelPressed()
+        clipboardHelper.refresh()
+        requestInlineSync()
+    }
+
+    // ---------------------------------------------------------------- field privacy
+
+    private fun deriveFieldPrivacy(info: EditorInfo?, restarting: Boolean): Boolean {
+        val inputType = info?.inputType ?: 0
+        val inputClass = inputType and EditorInfo.TYPE_MASK_CLASS
+        val inputVariation = inputType and EditorInfo.TYPE_MASK_VARIATION
+        val password = (inputClass == EditorInfo.TYPE_CLASS_TEXT && (
+            inputVariation == EditorInfo.TYPE_TEXT_VARIATION_PASSWORD ||
+                inputVariation == EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                inputVariation == EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)) ||
+            (inputClass == EditorInfo.TYPE_CLASS_NUMBER && inputVariation == EditorInfo.TYPE_NUMBER_VARIATION_PASSWORD)
+        val noLearningFlag = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        fieldIsPassword = password
+        if (info != null) fieldNoLearning = noLearningFlag
+        if (!restarting) fieldIncognitoOff = false
+        val restricted = if (info == null) true else (password || fieldNoLearning)
+        if (!restarting) {
+            fieldPrivacyRestricted = restricted
+            postSecretPasteProtected = false
+        }
+        return if (restarting) fieldPrivacyRestricted else restricted
+    }
+
+    /** Clear runtime state that could retain or learn protected field text. */
+    private fun enterProtectedRuntime() {
+        if (translateActive) endTranslate()
+        if (isComposing()) resetComposition(commit = true)
+        cjkCandidates = emptyList()
+        if (liveDictation.showingLive) liveDictation.clearLive()
+        if (voiceDictationEngine.isDictationActive) {
+            voiceDictationEngine.stopListening()
+            setDictationUi(false)
+        }
+        wordBuffer.clear()
+        currentWordTouches.clear()
+        predictiveCharProbabilities = emptyMap()
+        editingFrom = null
+        cursorWordFix = null
+        punctSpaceRemoved = null
+        lastGlideWord = null
+        editHistory.clear()
+        clearCursorRetention()
+        dictionaryEngine.undoManager.reset()
+        dictionaryEngine.clearSessionStateForPrivacy()
+        suggestionStripView?.showAccentBar(null, -1)
+        suggestionStripView?.showLoupe(null)
+        keyPopupOverlayView?.hideCursorLoupe()
+        suggestionStripView?.clearSuggestions()
+    }
+
+    /** Set the post-paste protection gate BEFORE dispatch for code/redacted pastes. */
+    private fun enterPostSecretPasteProtection() {
+        if (postSecretPasteProtected) return
+        postSecretPasteProtected = true
+        enterProtectedRuntime()
+        applyIncognito()
+        requestInlineSync()
+    }
+
+    /** Current field's privacy gate (derived in onStartInput/onStartInputView, before clipboard work). */
+    private fun isInputProtectedNow() = inputProtected
+
+    private fun applyFieldPrivacyState() {
+        fieldContextKnown = true
+        clipboardHelper.markContextKnown()
+        if (inputProtected) enterProtectedRuntime()
+        applyIncognito()
+        if (::clipboardHelper.isInitialized) clipboardHelper.onContextChanged()
+        requestInlineSync()
+    }
 
     /** Word around the cursor whose fixes are showing in the prediction bar. */
     private var cursorWordFix: Pair<Int, Int>? = null // (chars before cursor, chars after)
@@ -948,6 +1586,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
      */
     private fun checkCursorWordForSuggestions() {
         cursorWordFix = null
+        if (inputProtected) return
         try {
             val ic = currentInputConnection ?: return
             val textBefore = ic.getTextBeforeCursor(40, 0)?.toString() ?: ""
@@ -1204,6 +1843,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         keyboardView?.applyTheme(currentTheme)
         keyboardView?.appearance = appearance()
         suggestionStripView?.applyTheme(currentTheme)
+        pasteChipView?.applyTheme(currentTheme)
+        inlineBar?.rtl = isKeyboardRtl()
         suggestionStripView?.showOrb = preferences.writingToolsEnabled
         suggestionStripView?.showClipboardButton = preferences.showClipboardButton
         suggestionStripView?.showToolsButton = preferences.toolsButtonInBar
@@ -1317,6 +1958,19 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (lp.height != h) { lp.height = h; v.layoutParams = lp }
     }
 
+    /** Show/hide the whole strip host (SuggestionStripView + inline bar + PasteChipView). */
+    private fun setStripHostVisible(visible: Boolean) {
+        val v = if (visible) View.VISIBLE else View.GONE
+        val changed = stripHost?.visibility != v || suggestionStripView?.visibility != v
+        stripHost?.visibility = v
+        suggestionStripView?.visibility = v
+        if (changed) {
+            suggestionStripView?.cancelGesture()
+            pasteChipView?.cancelPressed()
+            requestInlineSync()
+        }
+    }
+
     // ---------------------------------------------------------------- lazily built pages
     // The emoji page loads a 34 MB colour-emoji font and the other pages are rarely used,
     // so none of them are created until first opened (faster start, less memory).
@@ -1362,8 +2016,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (300 * density).toInt())
             bindHelper(clipboardHelper)
             onClipSelected = { text ->
+                if (clipboardHelper.consumeIfTextMatches(text)) requestInlineSync()
                 currentInputConnection?.commitText(text, 1)
-                clipPasted(text)
                 showMainKeyboard()
             }
             onCloseRequested = { showMainKeyboard() }
@@ -1393,6 +2047,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** Siri button: Writing Tools page for the selection or the text before the cursor. */
     private fun openWritingTools() {
+        if (inputProtected) return
         val ic = currentInputConnection
         val selected = ic?.getSelectedText(0)?.toString().orEmpty()
         val before = ic?.getTextBeforeCursor(1000, 0)?.toString().orEmpty()
@@ -1451,7 +2106,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         panel.setPadding(0, 0, 0, inset)
         for (other in listOf(emojiPickerView, clipboardDrawerView, writingToolsView)) if (other !== panel) other?.visibility = View.GONE
         keyboardView?.visibility = View.GONE
-        suggestionStripView?.visibility = View.GONE
+        setStripHostVisible(false)
         translatePanel?.visibility = View.GONE
         panel.visibility = View.VISIBLE
     }
@@ -1464,7 +2119,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         emojiPickerView?.visibility = View.GONE
         clipboardDrawerView?.visibility = View.GONE
         writingToolsView?.visibility = View.GONE
-        suggestionStripView?.visibility = if (translateActive) View.GONE else View.VISIBLE
+        setStripHostVisible(!translateActive)
         translatePanel?.visibility = if (translateActive) View.VISIBLE else View.GONE
     }
 
@@ -1508,7 +2163,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     // ---------------------------------------------------------------- KeyboardActionListener
 
     override fun onKey(key: KeyDefinition) {
-        if (translateActive) {
+        if (translateActive && !inputProtected) {
             when (key.keyType) {
                 KeyType.SPACE -> { translatePanel?.append(" "); retranslate() }
                 KeyType.RETURN -> insertTranslation()
@@ -1535,7 +2190,22 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             return
         }
 
-        if ((key.keyType == KeyType.SPACE || key.keyType == KeyType.RETURN) && composeEnd(space = key.keyType == KeyType.SPACE)) return
+        if (!inputProtected && (key.keyType == KeyType.SPACE || key.keyType == KeyType.RETURN) &&
+            composeEnd(space = key.keyType == KeyType.SPACE)) return
+
+        if (inputProtected && (key.keyType == KeyType.SPACE || key.keyType == KeyType.RETURN)) {
+            if (key.keyType == KeyType.SPACE) {
+                ic.commitText(" ", 1)
+            } else if (returnActionId != EditorInfo.IME_ACTION_NONE && returnActionId != EditorInfo.IME_ACTION_UNSPECIFIED) {
+                ic.performEditorAction(returnActionId)
+            } else {
+                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+            }
+            wordBuffer.clear(); currentWordTouches.clear()
+            suggestionStripView?.clearSuggestions()
+            return
+        }
 
         when (key.keyType) {
             KeyType.SPACE -> {
@@ -1619,17 +2289,28 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             emojiPickerView?.appendSearch(text)
             return
         }
-        if (translateActive) {
+        if (translateActive && !inputProtected) {
             translatePanel?.append(text)
             retranslate()
             if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
             return
         }
-        if (composeText(text)) return
+        if (!inputProtected && composeText(text)) return
         // Typing while dictating (iOS): keep listening; the live words step aside.
         if (voiceDictationEngine.isDictationActive) liveDictation.userEdited()
         lastKeyWasSpace = false
         val ic = currentInputConnection ?: return
+        if (inputProtected) {
+            // Ordinary typing works, but nothing is buffered, corrected, predicted or learned.
+            punctSpaceRemoved = null
+            ic.commitText(text, 1)
+            wordBuffer.clear(); currentWordTouches.clear(); predictiveCharProbabilities = emptyMap()
+            cjkCandidates = emptyList()
+            suggestionStripView?.clearSuggestions()
+            requestInlineSync()
+            if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
+            return
+        }
         punctSpaceRemoved = null
         // "word ." → "word.": punctuation typed after a space hugs the word (iOS / Gboard), so
         // a space from a suggestion, glide or autocorrect never ends up before it. French keeps
@@ -1696,14 +2377,24 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             emojiPickerView?.deleteSearchChar()
             return
         }
-        if (translateActive) {
+        if (translateActive && !inputProtected) {
             translatePanel?.deleteChar()
             retranslate()
             return
         }
-        if (composeDelete()) return
+        if (!inputProtected && composeDelete()) return
         if (voiceDictationEngine.isDictationActive) liveDictation.userEdited()
         val ic = currentInputConnection ?: return
+        if (inputProtected) {
+            cursorWordFix = null
+            punctSpaceRemoved = null
+            wordBuffer.clear(); currentWordTouches.clear()
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
+            updateNextWordPredictions()
+            requestInlineSync()
+            return
+        }
         val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
         // Backspace right after "word ." became "word.": back to "word " (the space comes back).
         punctSpaceRemoved?.let { p ->
@@ -1816,6 +2507,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
      * Manual CAPS_LOCK and symbol/number layouts are never touched.
      */
     private fun refreshAutoCapitalization() {
+        if (inputProtected) return
         if (currentMode == KeyboardMode.CAPS_LOCK ||
             currentMode == KeyboardMode.NUMERIC ||
             currentMode == KeyboardMode.SYMBOL
@@ -1862,6 +2554,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         updateSecondaryLanguages()
         updateKeyboardLayout()
         updatePredictiveCharProbabilities()
+        inlineBar?.rtl = isKeyboardRtl()
+        pasteChipView?.setRtl(isKeyboardRtl())
+        requestInlineSync()
     }
 
     override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
@@ -1886,6 +2581,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onAccentBar(items: List<String>?, selectedIndex: Int) {
         suggestionStripView?.showAccentBar(items, selectedIndex)
+        requestInlineSync()
     }
 
     override fun accentIndexAt(screenX: Float): Int? = suggestionStripView?.accentIndexAtScreenX(screenX)
@@ -1940,13 +2636,24 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     /** Drag Selected Text: the block being moved, or null. */
     private var dragText: String? = null
 
+    /** Protected fields must not retain drag/selection/loupe text state. */
+    private fun clearCursorRetention() {
+        dragText = null
+        dragFrom = -1
+        selectAnchor = -1
+        selectEnd = -1
+        caretOnScreen = null
+    }
+
     private fun selectionNow(): Triple<Int, Int, Int>? {
+        if (inputProtected) return null
         val ex = currentInputConnection?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) ?: return null
         val len = ex.startOffset + (ex.text?.length ?: return null)
         return Triple(ex.startOffset + ex.selectionStart, ex.startOffset + ex.selectionEnd, len)
     }
 
     override fun onTrackpadSelecting(active: Boolean) {
+        if (inputProtected) { clearCursorRetention(); return }
         if (!active) { selectAnchor = -1; selectEnd = -1; return }
         dragText = null
         val (a, b, _) = selectionNow() ?: return
@@ -1958,6 +2665,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** Dropping moved words: one space where they were, a space on each side where they land (iOS). */
     private fun finishTextDrag() {
+        if (inputProtected) { clearCursorRetention(); return }
         val text = dragText ?: return
         val from = dragFrom
         dragText = null; dragFrom = -1
@@ -1981,6 +2689,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** Moves the selected text by [steps] characters without touching the clipboard. */
     private fun dragSelection(steps: Int): Boolean {
+        if (inputProtected) { clearCursorRetention(); return false }
         val text = dragText ?: return false
         val ic = currentInputConnection ?: return false
         val (a, b, len) = selectionNow() ?: return false
@@ -2008,13 +2717,15 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         return EditHistory.State(t, ex.selectionStart, ex.selectionEnd)
     }
 
-    private fun recordHistory() { fieldState()?.let { editHistory.observe(it) } }
+    private fun recordHistory() { if (inputProtected) return; fieldState()?.let { editHistory.observe(it) } }
 
     /**
      * Swipe Gestures: undo / redo one word, delete run or paste. Uses the keyboard's own
      * history of this field; falls back to the app's Ctrl+Z / Ctrl+Shift+Z.
      */
     fun undoRedo(redo: Boolean) {
+        // Protected fields never replay local edit snapshots or send Ctrl+Z.
+        if (inputProtected) return
         val ic = currentInputConnection ?: return
         if (isComposing()) resetComposition(commit = true)
         val target = if (redo) editHistory.redo() else editHistory.undo()
@@ -2056,6 +2767,15 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onCursorMoved(deltaSteps: Int) {
         val ic = currentInputConnection ?: return
+        if (inputProtected) {
+            clearCursorRetention()
+            // Protected fields never read text to compute a cursor position: move with arrow keys.
+            val code = if (deltaSteps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+            repeat(kotlin.math.abs(deltaSteps)) { sendDownUpKeyEvents(code) }
+            if (keyboardView?.isTrackpadMode == true) mainHandler.post { updateLoupe() }
+            audioHapticFeedback.performHapticFeedback(SoundType.STANDARD, preferences.hapticsEnabled, preferences.hapticsIntensity)
+            return
+        }
         if (dragSelection(deltaSteps)) return
         if (selectAnchor >= 0) {
             val len = selectionNow()?.third ?: return
@@ -2102,6 +2822,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
      * floats right above it (iOS); otherwise it shows in the prediction bar.
      */
     private fun updateLoupe() {
+        if (inputProtected) {
+            keyPopupOverlayView?.hideCursorLoupe()
+            suggestionStripView?.showLoupe(null)
+            requestInlineSync()
+            return
+        }
         val ic = currentInputConnection
         val before = ic?.getTextBeforeCursor(24, 0)?.toString().orEmpty()
         val after = ic?.getTextAfterCursor(24, 0)?.toString().orEmpty()
@@ -2114,11 +2840,13 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             if (top >= 0f && top < (rootLayout?.top ?: 0)) {
                 overlay.showCursorLoupe(caret[0] - locationBuf[0], top, caret[2] - caret[1], before, after)
                 suggestionStripView?.showLoupe(null)
+                requestInlineSync()
                 return
             }
         }
         overlay?.hideCursorLoupe()
         suggestionStripView?.showLoupe(before, after)
+        requestInlineSync()
     }
 
     override fun onUpdateCursorAnchorInfo(info: android.view.inputmethod.CursorAnchorInfo) {
@@ -2150,11 +2878,19 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onTrackpadStateChanged(active: Boolean) {
         monitorCursor(active)
+        if (inputProtected) {
+            clearCursorRetention()
+            suggestionStripView?.showLoupe(null)
+            keyPopupOverlayView?.hideCursorLoupe()
+            requestInlineSync()
+            return
+        }
         selectAnchor = -1; selectEnd = -1
         if (!active) finishTextDrag()
         dragText = if (active && preferences.dragSelectedText) currentInputConnection?.getSelectedText(0)?.toString()?.takeIf { it.isNotEmpty() } else null
         dragFrom = if (dragText != null) selectionNow()?.let { minOf(it.first, it.second) } ?: -1 else -1
         if (active) updateLoupe() else { suggestionStripView?.showLoupe(null); keyPopupOverlayView?.hideCursorLoupe() }
+        requestInlineSync()
         if (!active) {
             wordBuffer.clear()
             currentWordTouches.clear()
@@ -2167,7 +2903,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private var lastGlideWord: String? = null
 
     override fun onGlideTypingCompleted(candidates: List<String>) {
-        if (candidates.isEmpty()) return
+        if (candidates.isEmpty() || inputProtected) return
         if (translateActive) {
             val p = translatePanel ?: return
             p.append((if (p.sourceText.isNotEmpty() && !p.sourceText.endsWith(" ")) " " else "") + candidates.first() + " ")
@@ -2214,6 +2950,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     override fun getPredictiveCharProbabilities(): Map<Char, Double> = predictiveCharProbabilities
 
     override fun getGlideContext(): ((String) -> Long)? {
+        if (inputProtected) return null
         val textBefore = currentInputConnection?.getTextBeforeCursor(100, 0)?.toString() ?: return null
         if (textBefore.isNotEmpty() && !textBefore.last().isWhitespace()) return null
         return dictionaryEngine.glideContext(extractPreviousWords(textBefore).lastOrNull())
@@ -2225,7 +2962,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** iOS-style wrong-word fixes from context once a word ends ("your welcome" → "you're welcome"). */
     private fun applyContextFix() {
-        if (!preferences.autocorrectEnabled || currentLanguage != LanguageLayout.QWERTY) return
+        if (inputProtected || !preferences.autocorrectEnabled || currentLanguage != LanguageLayout.QWERTY) return
         val ic = currentInputConnection ?: return
         val before = ic.getTextBeforeCursor(60, 0)?.toString() ?: return
         val (n, repl) = org.iosclone.keyboard.dictionary.ContextFixes.fix(before) ?: return
@@ -2237,6 +2974,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private var swipeLen = 0
 
     override fun onDeleteSwipe(words: Int) {
+        if (inputProtected) return
         val ic = currentInputConnection ?: return
         if (swipeAnchor < 0) {
             if (isComposing()) resetComposition(commit = true)
@@ -2299,6 +3037,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private var spaceFollowedWord = false
 
     private fun autocorrectPendingWord(separator: String): Boolean {
+        if (inputProtected) return false
         val ic = currentInputConnection ?: return false
         if (!preferences.autocorrectEnabled || wordBuffer.isEmpty()) return false
         val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
@@ -2343,6 +3082,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun commitCandidate(candidate: String) {
+        if (inputProtected) return
         val ic = currentInputConnection ?: return
         if (composeSelect(candidate)) return
         // An emoji picked from the prediction bar counts as used too.
@@ -2390,49 +3130,62 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun updateSuggestions() {
-        if (!preferences.predictiveTextEnabled || wordBuffer.isEmpty()) {
-            updateNextWordPredictions()
-            return
+        try {
+            if (inputProtected) { suggestionStripView?.clearSuggestions(); predictiveCharProbabilities = emptyMap(); return }
+            if (!preferences.predictiveTextEnabled || wordBuffer.isEmpty()) {
+                updateNextWordPredictions()
+                return
+            }
+            val ic = currentInputConnection
+            if (ic == null) { predictiveCharProbabilities = emptyMap(); return }
+            val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
+            val previousWords = extractPreviousWords(textBefore)
+            val keyMatrix = wordKeyMatrix()
+            val result = dictionaryEngine.getSuggestions(
+                rawInput = wordBuffer.toString(),
+                previousWords = previousWords,
+                autocorrectEnabled = preferences.autocorrectEnabled,
+                touchPoints = currentWordTouches.takeIf { it.size == wordBuffer.length },
+                keyMatrix = keyMatrix
+            )
+            suggestionStripView?.setSuggestions(result)
+            updatePredictiveCharProbabilities()
+        } finally {
+            requestInlineSync()
         }
-        val ic = currentInputConnection
-        if (ic == null) { predictiveCharProbabilities = emptyMap(); return }
-        val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
-        val previousWords = extractPreviousWords(textBefore)
-        val keyMatrix = wordKeyMatrix()
-        val result = dictionaryEngine.getSuggestions(
-            rawInput = wordBuffer.toString(),
-            previousWords = previousWords,
-            autocorrectEnabled = preferences.autocorrectEnabled,
-            touchPoints = currentWordTouches.takeIf { it.size == wordBuffer.length },
-            keyMatrix = keyMatrix
-        )
-        suggestionStripView?.setSuggestions(result)
-        updatePredictiveCharProbabilities()
     }
 
     private fun updateNextWordPredictions() {
-        if (!preferences.predictiveTextEnabled) {
-            suggestionStripView?.clearSuggestions()
+        try {
+            if (inputProtected) {
+                suggestionStripView?.clearSuggestions(); predictiveCharProbabilities = emptyMap()
+                return
+            }
+            if (!preferences.predictiveTextEnabled) {
+                suggestionStripView?.clearSuggestions()
+                updatePredictiveCharProbabilities()
+                return
+            }
+            val ic = currentInputConnection
+            if (ic == null) { predictiveCharProbabilities = emptyMap(); return }
+            val before = try { ic.getTextBeforeCursor(100, 0)?.toString() ?: "" } catch (_: Exception) { "" }
+            // Mid-word (cursor right after letters) there is nothing to predict yet.
+            if (before.isNotEmpty() && (before.last().isLetterOrDigit())) {
+                suggestionStripView?.clearSuggestions()
+                updatePredictiveCharProbabilities()
+                return
+            }
+            val previousWords = extractPreviousWords(before)
+            val nextResult = dictionaryEngine.getSuggestions(
+                rawInput = "",
+                previousWords = previousWords,
+                autocorrectEnabled = preferences.autocorrectEnabled
+            )
+            suggestionStripView?.setSuggestions(nextResult)
             updatePredictiveCharProbabilities()
-            return
+        } finally {
+            requestInlineSync()
         }
-        val ic = currentInputConnection
-        if (ic == null) { predictiveCharProbabilities = emptyMap(); return }
-        val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
-        // Mid-word (cursor right after letters) there is nothing to predict yet.
-        if (textBefore.isNotEmpty() && (textBefore.last().isLetterOrDigit())) {
-            suggestionStripView?.clearSuggestions()
-            updatePredictiveCharProbabilities()
-            return
-        }
-        val previousWords = extractPreviousWords(textBefore)
-        val nextResult = dictionaryEngine.getSuggestions(
-            rawInput = "",
-            previousWords = previousWords,
-            autocorrectEnabled = preferences.autocorrectEnabled
-        )
-        suggestionStripView?.setSuggestions(nextResult)
-        updatePredictiveCharProbabilities()
     }
 
     /**
@@ -2440,7 +3193,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
      * character. Touch handling only reads this map, so no dictionary lookup runs on touch.
      */
     private fun updatePredictiveCharProbabilities() {
-        if (!preferences.predictiveHitboxesEnabled || !preferences.predictiveTextEnabled || composerLanguage()) {
+        if (inputProtected || !preferences.predictiveHitboxesEnabled || !preferences.predictiveTextEnabled || composerLanguage()) {
             predictiveCharProbabilities = emptyMap()
             return
         }
@@ -2462,6 +3215,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
      * accented letters (é, ñ, ü …) too.
      */
     private fun extractPreviousWords(text: String): List<String> {
+        if (inputProtected) return emptyList()
         var t = text
         val typing = wordBuffer.toString()
         if (typing.isNotEmpty() && t.endsWith(typing)) t = t.dropLast(typing.length)
@@ -2548,6 +3302,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (currentLanguage == LanguageLayout.JAPANESE) org.iosclone.keyboard.ime.KanaConverter.toHiragana(reading.toString()) else reading.toString()
 
     private fun showComposition() {
+        if (inputProtected) { cjkCandidates = emptyList(); suggestionStripView?.clearSuggestions(); return }
         val ic = currentInputConnection ?: return
         if (currentLanguage == LanguageLayout.KOREAN) { ic.setComposingText(hangul.composing, 1); return }
         ic.setComposingText(readingDisplay(), 1)
@@ -2566,12 +3321,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         suggestionStripView?.setSuggestions(org.iosclone.keyboard.dictionary.AutocorrectResult(
             centerCandidate = c.getOrNull(0) ?: "", leftCandidate = c.getOrNull(1) ?: "", rightCandidate = c.getOrNull(2) ?: "",
             isExactMatch = true, rawTypedWord = ""))
+        requestInlineSync()
     }
 
     /** Tests: the conversion candidates on offer. */
     fun compositionCandidatesForTest(): List<String> = cjkCandidates.map { it.text }
 
     private fun composeText(text: String): Boolean {
+        if (inputProtected) return false
         if (!composerLanguage() || text.length != 1) { if (isComposing()) resetComposition(commit = true); return false }
         val c = text[0]
         val ic = currentInputConnection ?: return false
@@ -2590,10 +3347,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             showComposition()
         }
         if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
+        requestInlineSync()
         return true
     }
 
     private fun composeDelete(): Boolean {
+        if (inputProtected) return false
         if (!isComposing()) return false
         val ic = currentInputConnection ?: return false
         if (currentLanguage == LanguageLayout.KOREAN) {
@@ -2605,15 +3364,18 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             if (reading.isEmpty()) { ic.setComposingText("", 1); ic.finishComposingText(); cjkCandidates = emptyList(); updateNextWordPredictions() }
             else showComposition()
         }
+        requestInlineSync()
         return true
     }
 
     /** Space: Japanese / Chinese convert to the first candidate; Korean finishes the syllable. Return: keep the reading. */
     private fun composeEnd(space: Boolean): Boolean {
+        if (inputProtected) return false
         if (!isComposing()) return false
         val ic = currentInputConnection ?: return false
         if (currentLanguage == LanguageLayout.KOREAN) {
             ic.commitText(hangul.flush() + if (space) " " else "", 1)
+            requestInlineSync()
             return space
         }
         if (space && cjkCandidates.isNotEmpty()) { composeSelect(cjkCandidates.first().text); return true }
@@ -2623,6 +3385,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** A candidate was picked: commit it and keep converting what's left of the reading. */
     private fun composeSelect(word: String): Boolean {
+        if (inputProtected) return false
         if (reading.isEmpty()) return false
         val ic = currentInputConnection ?: return false
         val cand = cjkCandidates.firstOrNull { it.text == word } ?: return false
@@ -2632,6 +3395,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         ic.commitText(word, 1)
         reading.setLength(0); reading.append(rest)
         if (reading.isNotEmpty()) showComposition() else { cjkCandidates = emptyList(); suggestionStripView?.clearSuggestions() }
+        requestInlineSync()
         return true
     }
 
@@ -2647,6 +3411,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
         ic?.finishComposingText()
         cjkCandidates = emptyList()
+        requestInlineSync()
     }
 
     // ---------------------------------------------------------------- Translate
@@ -2673,6 +3438,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     fun tapSuggestionForTest(word: String) = commitCandidate(word)
     fun translatePanelForTest() = translatePanel
     fun emojiPickerForTest() = emojiPickerView
+    fun writingToolsViewForTest() = writingToolsView
+    fun openWritingToolsForTest() = openWritingTools()
 
     private var languageOverlay: org.iosclone.keyboard.view.LanguageDownloadOverlay? = null
     /** The language to go back to if a download fails. */
@@ -2697,10 +3464,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val missing = org.iosclone.keyboard.dictionary.DictionaryEngine.packsFor(language)
             .filter { org.iosclone.keyboard.settings.Packs.isPack(this, it) && !org.iosclone.keyboard.settings.Packs.isAvailable(this, it) }
         val o = languageOverlay ?: return
-        if (missing.isEmpty()) { if (o.isShowing) o.hide(); return }
+        if (missing.isEmpty()) {
+            if (o.isShowing) { o.hide(); requestInlineSync() }
+            return
+        }
         rootLayout?.let { sizeLanguageOverlay(it) }
         o.applyTheme(currentTheme)
         o.showDownloading(language.shortName, missing.sumOf { org.iosclone.keyboard.settings.Packs.sizeMb(this, it) })
+        requestInlineSync()
         var left = missing.size
         var ok = true
         for (p in missing) org.iosclone.keyboard.settings.Packs.download(this, p) { done ->
@@ -2714,6 +3485,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 dictionaryEngine.reloadLanguage(language)
                 updateKeyboardLayout()
             } else o.showFailed(language.shortName, languageBeforeDownload?.shortName)
+            requestInlineSync()
         }
     }
 
@@ -2740,6 +3512,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         for (id in preferences.toolbarTools) addTool(bar, id)
         // Inside the keyboard (over the prediction bar), never over the app's text field.
         bar.show(rootLayout?.takeIf { it.width > 0 } ?: kv)
+        requestInlineSync()
     }
 
     /** One tool of Settings › Toolbar (ToolCatalog id); tools that can't be used here are left out. */
@@ -2820,12 +3593,20 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     /** Incognito turned off from the tools bar in a field that asked for it. */
     private var fieldIncognitoOff = false
     fun isIncognito() = preferences.incognitoMode || (preferences.autoIncognito && fieldNoLearning && !fieldIncognitoOff)
-    private fun clipboardHistoryAllowed() = preferences.clipboardHistoryEnabled && !isIncognito() && !fieldIsPassword
+    private fun clipboardHistoryAllowed() = preferences.clipboardHistoryEnabled && !inputProtected && !isIncognito()
     private fun applyIncognito() {
-        dictionaryEngine.incognito = isIncognito()
+        val protectedNow = inputProtected
+        dictionaryEngine.incognito = protectedNow
+        if (protectedNow && !lastProtectedState) {
+            enterProtectedRuntime()
+        } else if (!protectedNow && lastProtectedState) {
+            editHistory.clear()
+            dictionaryEngine.reloadPersistedPersonalContexts()
+        }
+        lastProtectedState = protectedNow
         suggestionStripView?.incognito = isIncognito()
-        if (isIncognito() || fieldIsPassword) redactQuickPasteOffer()
         clipboardDrawerView?.historyEnabled = clipboardHistoryAllowed()
+        if (::clipboardHelper.isInitialized && fieldContextKnown) clipboardHelper.onContextChanged()
     }
 
     private fun toggleFloating() {
@@ -2839,20 +3620,22 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** Translate mode (keyboard menu › Translate): a glass card replaces the prediction bar while in use. */
     fun startTranslate() {
-        if (!preferences.translationEnabled) return
+        if (!preferences.translationEnabled || inputProtected) return
         showMainKeyboard()
         val panel = translatePanel ?: org.iosclone.keyboard.view.TranslatePanelView(this, currentTheme).also { p ->
             p.onClose = { endTranslate() }
             p.onSwap = { setTranslateLanguages(translateTo, translateFrom) }
             p.onInsert = { insertTranslation() }
             p.onPickLanguage = { target, anchor -> pickTranslateLanguage(target, anchor) }
-            p.canPaste = { clipboardText()?.isNotBlank() == true }
+            p.canPaste = { !inputProtected && clipboardHelper.canPasteForTranslate() }
             p.onPaste = {
-                clipboardText()?.takeIf { it.isNotBlank() }?.let { t ->
-                    p.setSource(t.take(TRANSLATE_MAX_CHARS)); retranslate(immediate = true)
+                if (!inputProtected) {
+                    clipboardHelper.readForTranslate(TRANSLATE_MAX_CHARS)?.takeIf { it.isNotBlank() }?.let { t ->
+                        p.setSource(t); retranslate(immediate = true)
+                    }
                 }
             }
-            val index = rootLayout?.indexOfChild(suggestionStripView)?.takeIf { it >= 0 }?.plus(1) ?: 0
+            val index = rootLayout?.indexOfChild(stripHost)?.takeIf { it >= 0 }?.plus(1) ?: 0
             rootLayout?.addView(p, index, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             translatePanel = p
         }
@@ -2866,18 +3649,20 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             preferences.translationSourceLang, preferences.translationTargetChoice, global,
             org.iosclone.keyboard.i18n.I18n.current, currentLanguage.localeCode)
         setTranslateLanguages(from, to)
-        suggestionStripView?.visibility = View.GONE
+        setStripHostVisible(false)
         panel.visibility = View.VISIBLE
         updateKeyboardLayout()
+        requestInlineSync()
     }
 
     fun endTranslate() {
         translateActive = false
         translateJob?.cancel()
         translatePanel?.visibility = View.GONE
-        suggestionStripView?.visibility = View.VISIBLE
+        setStripHostVisible(true)
         updateKeyboardLayout()
         updateNextWordPredictions()
+        requestInlineSync()
     }
 
     private fun setTranslateLanguages(from: String, to: String) {
@@ -2904,6 +3689,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun retranslate(immediate: Boolean = false) {
+        if (inputProtected) return
         val panel = translatePanel ?: return
         if (!translateReady) return
         val text = panel.sourceText
@@ -2919,13 +3705,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
     }
 
-    /** Text on the clipboard (for Translate's Paste), or null. */
-    private fun clipboardText(): String? = try {
-        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip
-            ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-    } catch (_: Exception) { null }
-
     private fun insertTranslation() {
+        if (inputProtected) return
         val panel = translatePanel ?: return
         val out = panel.translationText.trim()
         if (out.isEmpty()) return
@@ -2985,16 +3766,20 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     /** Shows a short message in the prediction bar for a few seconds. */
     private fun showStripMessage(message: String) {
         suggestionStripView?.setDictationStatus(message)
+        requestInlineSync()
         mainHandler.removeCallbacks(clearStripMessage)
         mainHandler.postDelayed(clearStripMessage, 4500)
     }
 
     private val clearStripMessage = Runnable {
-        if (!voiceDictationEngine.isDictationActive) suggestionStripView?.setDictationStatus(null)
+        if (!voiceDictationEngine.isDictationActive) {
+            suggestionStripView?.setDictationStatus(null)
+            requestInlineSync()
+        }
     }
 
     private fun toggleDictation() {
-        if (!preferences.dictationEnabled) return
+        if (preferences.dictationEnabled.not() || inputProtected) return
         if (voiceDictationEngine.isDictationActive) {
             voiceDictationEngine.stopListening()
             setDictationUi(false)
@@ -3006,6 +3791,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun startDictation() {
+        if (inputProtected) return
         showMainKeyboard()
         voiceDictationEngine.startListening(currentLanguage.localeCode.replace('_', '-'))
         if (voiceDictationEngine.isDictationActive) {
@@ -3017,9 +3803,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (!active) liveDictation.stop()
         keyboardView?.dictationActive = active
         suggestionStripView?.setDictationStatus(if (active) "Listening…" else null)
+        requestInlineSync()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        inputActive = false
+        inputEpoch++
+        fieldEpoch++
+        retireInputUiForInactive()
         super.onFinishInputView(finishingInput)
         org.iosclone.keyboard.view.IOSContextMenu.dismissAll()
         org.iosclone.keyboard.view.ToolsBar.dismissAll()
@@ -3037,16 +3828,51 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         keyPopupOverlayView?.hideCursorLoupe()
         keyboardView?.cancelPendingTouchWork()
         blurBackdrop.hide()
+        requestInlineSync()
+    }
+
+    override fun onFinishInput() {
+        inputActive = false
+        inputEpoch++
+        fieldEpoch++
+        retireInputUiForInactive()
+        super.onFinishInput()
     }
 
     override fun onWindowHidden() {
+        inputActive = false
+        windowHiddenState = true
+        inputEpoch++
+        retireInputUiForInactive()
         super.onWindowHidden()
         org.iosclone.keyboard.view.IOSContextMenu.dismissAll()
         org.iosclone.keyboard.view.ToolsBar.dismissAll()
         blurBackdrop.hide()
+        cancelInlineSync()
+    }
+
+    override fun onWindowShown() {
+        windowHiddenState = false
+        super.onWindowShown()
+        requestInlineSync()
     }
 
     override fun onDestroy() {
+        inputActive = false
+        windowHiddenState = true
+        cancelInlineSync()
+        cancelPasteExpiry()
+        responseGeneration++
+        pendingInlineSlots = null
+        inlineBar?.onChipsChanged = null
+        inlineBar?.clearAll()
+        pasteChipView?.clearOffer()
+        touchExplorationListener?.let { l ->
+            try { accessibilityManager?.removeTouchExplorationStateChangeListener(l) } catch (_: Throwable) {}
+        }
+        touchExplorationListener = null
+        ToolsBar.onVisibilityChanged = null
+        IOSContextMenu.onVisibilityChanged = null
         getSharedPreferences("ios_keyboard_prefs", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(prefListener)
         mainHandler.removeCallbacksAndMessages(null)
         clipboardHelper.stopListening()

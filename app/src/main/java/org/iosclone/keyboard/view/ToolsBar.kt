@@ -154,7 +154,7 @@ class ToolsBar(private val context: Context, private val theme: ThemeColors) {
             inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
             elevation = 18f * d
             isClippingEnabled = false
-            setOnDismissListener { open.remove(this@ToolsBar) }
+            setOnDismissListener { open.remove(this@ToolsBar); onVisibilityChanged?.invoke() }
         }
         val defX = area.left + (area.width() - w) / 2
         val defY = area.top
@@ -164,6 +164,7 @@ class ToolsBar(private val context: Context, private val theme: ThemeColors) {
         try {
             popup?.showAtLocation(bounds, Gravity.NO_GRAVITY, x, y)
             open.add(this)
+            onVisibilityChanged?.invoke()
             content.pivotX = w / 2f; content.pivotY = h / 2f
             content.scaleX = 0.8f; content.scaleY = 0.8f; content.alpha = 0f
             content.animate().scaleX(1f).scaleY(1f).alpha(1f)
@@ -225,7 +226,9 @@ class ToolsBar(private val context: Context, private val theme: ThemeColors) {
         private val open = java.util.Collections.newSetFromMap(java.util.WeakHashMap<ToolsBar, Boolean>())
         /** Where the user dragged the bar: 0..1 across and down the keyboard (null = centred at the top). */
         @JvmStatic var savedFraction: Pair<Float, Float>? = null
-        fun dismissAll() { for (b in open.toList()) try { b.popup?.dismiss() } catch (_: Exception) {}; open.clear() }
+        @JvmStatic var onVisibilityChanged: (() -> Unit)? = null
+        fun anyShowing(): Boolean = open.any { it.popup?.isShowing == true }
+        fun dismissAll() { for (b in open.toList()) try { b.popup?.dismiss() } catch (_: Exception) {}; open.clear(); onVisibilityChanged?.invoke() }
         fun lastForTest(): ToolsBar? = open.lastOrNull()
     }
 }

@@ -22,7 +22,11 @@ import java.time.Duration
  * The real keyboard service bound to a real text field: types by tapping key centres
  * (so touch positions reach autocorrect like on a phone) and reads the field back.
  */
-class TypingHarness(inputType: Int = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES, configure: KeyboardPreferences.() -> Unit = {}) {
+class TypingHarness(
+    inputType: Int = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES,
+    wrapIc: ((InputConnection) -> InputConnection)? = null,
+    configure: KeyboardPreferences.() -> Unit = {}
+) {
     val service: IOSInputMethodService = Robolectric.setupService(IOSInputMethodService::class.java)
     val prefs = KeyboardPreferences(service).apply(configure)
     val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -69,9 +73,10 @@ class TypingHarness(inputType: Int = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TY
         field.inputType = inputType
         field.requestFocus()
         // Key events (Enter, arrows) reach the field like on a phone (the system dispatches them).
-        ic = object : android.view.inputmethod.InputConnectionWrapper(field.onCreateInputConnection(info)!!, true) {
+        val baseIc = object : android.view.inputmethod.InputConnectionWrapper(field.onCreateInputConnection(info)!!, true) {
             override fun sendKeyEvent(event: android.view.KeyEvent): Boolean = field.dispatchKeyEvent(event)
         }
+        ic = wrapIc?.invoke(baseIc) ?: baseIc
         val m = android.inputmethodservice.InputMethodService::class.java.getDeclaredMethod(
             "doStartInput", InputConnection::class.java, EditorInfo::class.java, Boolean::class.javaPrimitiveType)
         m.isAccessible = true
@@ -102,6 +107,7 @@ class TypingHarness(inputType: Int = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TY
     fun <T : View> find(cls: Class<T>): T? = findOf(cls)
     val keyboard get() = findOf(IOSKeyboardView::class.java)!!
     val strip get() = findOf(SuggestionStripView::class.java)!!
+    val pasteChip get() = findOf(org.iosclone.keyboard.view.PasteChipView::class.java)!!
     val text get() = field.text.toString()
     val suggestions get() = strip.visibleSuggestionsForTest()
 

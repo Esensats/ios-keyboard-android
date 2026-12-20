@@ -274,7 +274,7 @@ class DictionaryEngine(private val context: Context) {
             val trie = Trie()
             val top = minOf(30_000, lexicon.size)
             for (i in 0 until top) trie.insert(lexicon.words[i], frequencyScore(lexicon.counts[i]))
-            if (language == LanguageLayout.QWERTY) synchronized(personal) { personal.clear(); personalTotal.clear() }.also { loadPersonal() }
+            if (language == LanguageLayout.QWERTY && currentLanguage == LanguageLayout.QWERTY) loadPersonal()
             synchronized(lock) {
                 loading.remove(language)
                 if (language == currentLanguage) {
@@ -826,6 +826,39 @@ class DictionaryEngine(private val context: Context) {
 
     /** Tests: forget the user's phrases (memory only). */
     fun resetPersonalForTest() = synchronized(personal) { personal.clear(); personalTotal.clear() }
+
+    /** Tests: true when no personal context/bigram is in memory. */
+    fun personalContextsEmptyForTest(): Boolean = synchronized(personal) { personal.isEmpty() && personalTotal.isEmpty() }
+
+    /**
+     * Leaving a protected field: reload persisted personal contexts/bigrams off the main
+     * thread (never protected text). Only the active QWERTY language keeps these, matching
+     * the normal load path, and a reload that finishes after re-entering protection is dropped.
+     */
+    fun reloadPersistedPersonalContexts() {
+        val lang = currentLanguage
+        if (lang != LanguageLayout.QWERTY) return
+        scope.launch {
+            val rows = try { userDb.getAllBigrams() } catch (_: Exception) { emptyMap() }
+            if (incognito || currentLanguage != LanguageLayout.QWERTY || currentLanguage != lang) return@launch
+            synchronized(personal) {
+                personal.clear()
+                personalTotal.clear()
+                for ((ctx, list) in rows) for ((w, f) in list) addPersonal(ctx, w, f)
+            }
+        }
+    }
+
+    /**
+     * Entering a protected field (password/private, or after a redacted/code paste): drop
+     * in-memory pending learning and personal context so no protected text can become the
+     * context of a later word. Persisted user words stay; nothing is learned while protected.
+     */
+    fun clearSessionStateForPrivacy() {
+        synchronized(lock) { pending.clear() }
+        synchronized(personal) { personal.clear(); personalTotal.clear() }
+        undoManager.reset()
+    }
 
     private fun loadPersonal() {
         try {

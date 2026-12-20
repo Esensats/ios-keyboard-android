@@ -803,5 +803,7 @@
 "Kazakh Layout": "تخطيط كازاخي",
 "Kazakh letters on their own top row, or on hold popups of the Russian keys": "الحروف الكازاخية في صف علوي مخصص أو بالضغط المطوّل على المفاتيح الروسية",
 "Compact": "مضغوط",
-"Dedicated Row": "صف مخصص"
+"Dedicated Row": "صف مخصص",
+"Show Paste for two minutes after copying, including beside autofill.": "اعرض «لصق» لمدة دقيقتين بعد النسخ، بما في ذلك بجانب الملء التلقائي.",
+"Paste code": "لصق الرمز"
 }

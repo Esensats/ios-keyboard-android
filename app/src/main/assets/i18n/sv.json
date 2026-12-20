@@ -803,5 +803,7 @@
 "Kazakh Layout": "Kazakisk layout",
 "Kazakh letters on their own top row, or on hold popups of the Russian keys": "Kazakiska bokstäver på en egen översta rad eller genom att hålla ryska tangenter",
 "Compact": "Kompakt",
-"Dedicated Row": "Egen rad"
+"Dedicated Row": "Egen rad",
+"Show Paste for two minutes after copying, including beside autofill.": "Visa Klistra in i två minuter efter kopiering, även bredvid autofyll.",
+"Paste code": "Klistra in kod"
 }

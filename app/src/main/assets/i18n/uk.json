@@ -803,5 +803,7 @@
 "Kazakh Layout": "Казахська розкладка",
 "Kazakh letters on their own top row, or on hold popups of the Russian keys": "Казахські літери в окремому верхньому рядку або при утриманні російських клавіш",
 "Compact": "Компактна",
-"Dedicated Row": "Окремий рядок"
+"Dedicated Row": "Окремий рядок",
+"Show Paste for two minutes after copying, including beside autofill.": "Показувати «Вставити» дві хвилини після копіювання, зокрема поруч із автозаповненням.",
+"Paste code": "Вставити код"
 }

@@ -803,5 +803,7 @@
 "Kazakh Layout": "Kasachische Tastatur",
 "Kazakh letters on their own top row, or on hold popups of the Russian keys": "Kasachische Buchstaben in einer eigenen oberen Reihe oder beim Halten der russischen Tasten",
 "Compact": "Kompakt",
-"Dedicated Row": "Eigene Reihe"
+"Dedicated Row": "Eigene Reihe",
+"Show Paste for two minutes after copying, including beside autofill.": "Zeige „Einfügen“ zwei Minuten nach dem Kopieren, auch neben dem Autofill.",
+"Paste code": "Code einfügen"
 }

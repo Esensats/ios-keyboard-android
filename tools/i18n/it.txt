@@ -803,3 +803,5 @@ Layout kazako
 Lettere kazake in una riga superiore dedicata o tenendo premuti i tasti russi
 Compatto
 Riga dedicata
+Mostra Incolla per due minuti dopo la copia, anche accanto al riempimento automatico.
+Incolla codice
