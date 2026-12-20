@@ -166,13 +166,13 @@ class SyntheticAutofillService : AutofillService() {
         if (mode == SyntheticAutofillMode.AUTH) {
             SyntheticAuthState.ids = fields.map { it.id }.toTypedArray()
             SyntheticAuthState.values = fields.map { valueFor(it) }.toTypedArray()
-            val authIntent = Intent(this, SyntheticAutofillAuthActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            }
+            // Do NOT add NEW_TASK/CLEAR_TOP: startIntentSenderForResult must launch in the
+            // form's task so the authentication result is delivered back to AutofillManager.
+            val authIntent = Intent(this, SyntheticAutofillAuthActivity::class.java)
             // The platform must fill in authentication arguments, so this PendingIntent is mutable.
             val sender: IntentSender = PendingIntent.getActivity(
                 this, 42, authIntent,
-                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_CANCEL_CURRENT
+                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             ).intentSender
             val rv = remoteViews("Example Vault", "Locked")
             val inline = inline("Example Vault", "Locked", android.R.drawable.ic_lock_lock, pinned = false)
