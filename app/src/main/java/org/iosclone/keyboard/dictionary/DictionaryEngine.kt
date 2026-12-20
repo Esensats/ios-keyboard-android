@@ -167,6 +167,7 @@ class DictionaryEngine(private val context: Context) {
 
     /** Tests: secondary dictionaries currently loaded. */
     fun secondaryLanguagesForTest(): Set<LanguageLayout> = secondary.keys.toSet()
+    fun isSecondaryLoaded(language: LanguageLayout): Boolean = secondary.containsKey(language)
 
     private fun knownInOtherLanguage(w: String): Boolean = secondary.values.any { it.contains(w) }
 
