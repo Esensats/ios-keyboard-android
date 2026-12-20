@@ -8,6 +8,8 @@ import org.iosclone.keyboard.R
 import org.iosclone.keyboard.dictionary.DictionaryEngine
 import org.iosclone.keyboard.dictionary.UserDictionaryDb
 import org.iosclone.keyboard.layout.LanguageLayout
+import org.iosclone.keyboard.settings.KeyboardPreferences
+import org.iosclone.keyboard.settings.Packs
 import org.iosclone.keyboard.spell.IOSSpellCheckerService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -137,6 +139,106 @@ class SpellCheckerTest {
                 assertTrue("$locale $w attrs=${info.suggestionsAttributes}",
                     (info.suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY) != 0)
             }
+        }
+    }
+
+
+    private val screenshotRussianWords = listOf(
+        "меня", "до", "сих", "пор", "показываются", "красные", "андерлайны", "под",
+        "русским", "текстом", "приложении"
+    )
+
+    private fun isTypo(info: SuggestionsInfo) =
+        (info.suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO) != 0
+
+    /** en_US app session, Russian keyboard active/enabled: Cyrillic words use Russian, English uses English. */
+    @Test fun enUsSessionWithRussianKeyboardChecksCyrillicInRussian() {
+        IOSSpellCheckerService.loadWaitMs = 90_000
+        val svc = Robolectric.setupService(IOSSpellCheckerService::class.java)
+        val prefs = KeyboardPreferences(svc)
+        prefs.activeLanguage = LanguageLayout.CYRILLIC
+        prefs.enabledLanguages = listOf(LanguageLayout.CYRILLIC, LanguageLayout.QWERTY)
+        val session = sessionFor(svc, "en_US")
+        fun check(w: String) = session.onGetSuggestions(TextInfo(w), 3)
+        for (w in screenshotRussianWords) {
+            val info = check(w)
+            assertTrue("$w attrs=${info.suggestionsAttributes}",
+                (info.suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY) != 0)
+        }
+        val typo = check("превет")
+        assertTrue("Russian typo attrs=${typo.suggestionsAttributes}", isTypo(typo))
+        val fixes = (0 until typo.suggestionsCount).map { typo.getSuggestionAt(it) }
+        assertTrue("fixes=$fixes", fixes.contains("привет"))
+        val english = check("recieve")
+        assertTrue("English typo attrs=${english.suggestionsAttributes}", isTypo(english))
+        assertEquals("receive", english.getSuggestionAt(0))
+        val sentence = session.onGetSentenceSuggestionsMultiple(
+            arrayOf(TextInfo("у меня до сих пор показываются красные андерлайны под русским текстом в приложении")), 3
+        )[0]
+        val flagged = (0 until sentence.suggestionsCount).count {
+            isTypo(sentence.getSuggestionsInfoAt(it))
+        }
+        assertEquals("no false red underlines in Russian sentence", 0, flagged)
+    }
+
+    /** en_US app session with only an active Russian keyboard (enabled_languages never stored). */
+    @Test fun enUsSessionUsesActiveRussianKeyboardWhenEnabledListIsUnset() {
+        IOSSpellCheckerService.loadWaitMs = 90_000
+        val svc = Robolectric.setupService(IOSSpellCheckerService::class.java)
+        svc.getSharedPreferences("ios_keyboard_prefs", android.content.Context.MODE_PRIVATE).edit()
+            .remove("enabled_languages").putString("active_language", LanguageLayout.CYRILLIC.name).commit()
+        val session = sessionFor(svc, "en_US")
+        fun check(w: String) = session.onGetSuggestions(TextInfo(w), 3)
+        for (w in screenshotRussianWords) {
+            val info = check(w)
+            assertTrue("$w attrs=${info.suggestionsAttributes}",
+                (info.suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY) != 0)
+        }
+        val typo = check("превет")
+        assertTrue("Russian typo attrs=${typo.suggestionsAttributes}", isTypo(typo))
+        val fixes = (0 until typo.suggestionsCount).map { typo.getSuggestionAt(it) }
+        assertTrue("fixes=$fixes", fixes.contains("привет"))
+    }
+
+    /** Missing Cyrillic word-list pack: accept the word, never fall back to English and flag it. */
+    @Test fun missingCyrillicPackFailsSafeInsteadOfUsingEnglish() {
+        IOSSpellCheckerService.loadWaitMs = 90_000
+        val svc = Robolectric.setupService(IOSSpellCheckerService::class.java)
+        val prefs = KeyboardPreferences(svc)
+        prefs.activeLanguage = LanguageLayout.CYRILLIC
+        prefs.enabledLanguages = listOf(LanguageLayout.CYRILLIC, LanguageLayout.QWERTY)
+        Packs.unavailablePathsForTest = setOf("dictionaries/ru_words.txt")
+        try {
+            val session = sessionFor(svc, "en_US")
+            for (w in listOf("меня", "привет", "превет")) {
+                val info = session.onGetSuggestions(TextInfo(w), 3)
+                assertTrue("$w attrs=${info.suggestionsAttributes}",
+                    (info.suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY) != 0)
+            }
+        } finally {
+            Packs.unavailablePathsForTest = emptySet()
+        }
+    }
+
+    /** A word list is enough: the *_ngrams.txt pack is not required for spell checking. */
+    @Test fun wordListPackIsEnoughWithoutNgramsPack() {
+        IOSSpellCheckerService.loadWaitMs = 90_000
+        val svc = Robolectric.setupService(IOSSpellCheckerService::class.java)
+        val prefs = KeyboardPreferences(svc)
+        prefs.activeLanguage = LanguageLayout.CYRILLIC
+        prefs.enabledLanguages = listOf(LanguageLayout.CYRILLIC, LanguageLayout.QWERTY)
+        Packs.unavailablePathsForTest = setOf("dictionaries/ru_ngrams.txt")
+        try {
+            val session = sessionFor(svc, "en_US")
+            fun check(w: String) = session.onGetSuggestions(TextInfo(w), 3)
+            for (w in listOf("меня", "русским", "текстом"))
+                assertTrue(w, !isTypo(check(w)))
+            val typo = check("превет")
+            assertTrue("Russian typo attrs=${typo.suggestionsAttributes}", isTypo(typo))
+            val fixes = (0 until typo.suggestionsCount).map { typo.getSuggestionAt(it) }
+            assertTrue("fixes=$fixes", fixes.contains("привет"))
+        } finally {
+            Packs.unavailablePathsForTest = emptySet()
         }
     }
 

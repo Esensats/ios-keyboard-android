@@ -42,6 +42,8 @@ object Packs {
 
     /** Tests: download stand-in (path → bytes, or null to fail). */
     @Volatile var fetchForTest: ((String) -> ByteArray?)? = null
+    /** Tests: pretend these pack paths are not on the device / in the APK. */
+    @Volatile var unavailablePathsForTest: Set<String> = emptySet()
 
     fun index(context: Context): Map<String, Entry> {
         index?.let { return it }
@@ -67,7 +69,8 @@ object Packs {
         local(context, path).takeIf { it.isFile && it.length() > 0 } ?: devFile(path)
 
     fun isAvailable(context: Context, path: String): Boolean =
-        file(context, path) != null || try { context.assets.open(path).close(); true } catch (_: Exception) { false }
+        path !in unavailablePathsForTest &&
+            (file(context, path) != null || try { context.assets.open(path).close(); true } catch (_: Exception) { false })
 
     /** Opens a pack (or a file still bundled in the APK); null when it needs downloading. */
     fun open(context: Context, path: String): InputStream? {
