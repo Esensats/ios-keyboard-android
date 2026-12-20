@@ -41,7 +41,10 @@ class PasteChipView(context: Context) : View(context) {
     var onPressStart: (() -> Unit)? = null
 
     private var theme: ThemeColors = ThemeColors.Light
+    private var styledTheme: ThemeColors? = ThemeColors.Light
     private var tokens: ChipTokens = ChipTokens.forTheme(ThemeColors.Light)
+    private var styleRebuilds = 0
+    private var backgroundRebuilds = 0
     private var kind: ClipKind? = null
     private var preview: String? = null
     private var hasOffer: Boolean = false
@@ -66,8 +69,8 @@ class PasteChipView(context: Context) : View(context) {
     private val touchSlop: Int get() = maxOf((24f * d).toInt(), ViewConfiguration.get(context).scaledTouchSlop)
 
     init {
-        isFocusable = true
-        isClickable = true
+        isFocusable = false
+        isClickable = false
         isLongClickable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         visibility = GONE
@@ -81,7 +84,7 @@ class PasteChipView(context: Context) : View(context) {
             onPasteRequested?.invoke()
         }
         loadIcon()
-        rebuildStyles()
+        rebuildStyles(rebuildBackground = true)
     }
 
     private fun loadIcon() {
@@ -105,30 +108,36 @@ class PasteChipView(context: Context) : View(context) {
         PasteChipMode.ICON -> ""
     }
 
-    /** Bind an offer; null clears and hides the view synchronously. */
+    /** Bind an offer; null clears and hides the view synchronously. Repeated binding of the
+     *  same kind/preview is a no-op (sync runs on every keystroke while an offer waits). */
     fun setOffer(kind: ClipKind?, preview: String?) {
         if (kind == null) {
-            hideChip()
+            clearOffer()
             return
         }
-        val changed = !hasOffer || this.kind != kind || this.preview != preview
+        if (hasOffer && this.kind == kind && this.preview == preview) return
+        cancelPressed()
         this.kind = kind
         this.preview = preview
         hasOffer = true
-        if (changed) cancelPressed()
-        rebuildStyles()
+        if (shown) contentDescription = fullActionLabel()
+        rebuildStyles(rebuildBackground = false)
         setShown(shown || (visibility == VISIBLE))
         invalidate()
     }
 
     /** Show/hide without unbinding the offer (blockers hide and later restore it). */
     fun setShown(show: Boolean) {
-        shown = show && hasOffer
+        val next = show && hasOffer
+        val nextDesc = if (next) fullActionLabel() else null
+        val nextVis = if (next) VISIBLE else GONE
+        if (shown == next && visibility == nextVis && isClickable == next && isFocusable == next && contentDescription == nextDesc) return
+        shown = next
         if (shown) {
             visibility = VISIBLE
             isClickable = true
             isFocusable = true
-            contentDescription = if (kind == ClipKind.CODE) tr("Paste code") else tr("Paste")
+            contentDescription = nextDesc
         } else {
             cancelPressed()
             visibility = GONE
@@ -142,6 +151,8 @@ class PasteChipView(context: Context) : View(context) {
     fun clearOffer() = hideChip()
 
     private fun hideChip() {
+        if (!hasOffer && kind == null && preview == null && !shown && visibility == GONE &&
+            contentDescription == null && !isClickable && !isFocusable) return
         cancelPressed()
         hasOffer = false
         shown = false
@@ -159,11 +170,15 @@ class PasteChipView(context: Context) : View(context) {
     fun previewForTest(): String? = preview
     fun modeForTest(): PasteChipMode = mode
     fun displayedLabelForTest(): String = labelForMode(mode)
+    fun styleRebuildCountForTest(): Int = styleRebuilds
+    fun backgroundRebuildCountForTest(): Int = backgroundRebuilds
 
     fun applyTheme(t: ThemeColors) {
+        if (styledTheme == t && theme == t) return
+        styledTheme = t
         theme = t
         tokens = ChipTokens.forTheme(t)
-        rebuildStyles()
+        rebuildStyles(rebuildBackground = true)
         invalidate()
     }
 
@@ -172,13 +187,16 @@ class PasteChipView(context: Context) : View(context) {
     }
 
     fun setDisplayMode(m: PasteChipMode, widthPx: Int, heightPx: Int) {
+        val newMax = maxOf(0, widthPx - 2 * StripGeometry.px(StripGeometry.PASTE_PAD_DP.toFloat(), d) - StripGeometry.px(StripGeometry.PASTE_ICON_DP.toFloat(), d) - StripGeometry.px(StripGeometry.PASTE_ICON_GAP_DP.toFloat(), d))
+        if (mode == m && maxTextWidthPx == newMax) return
         mode = m
-        maxTextWidthPx = maxOf(0, widthPx - 2 * StripGeometry.px(StripGeometry.PASTE_PAD_DP.toFloat(), d) - StripGeometry.px(StripGeometry.PASTE_ICON_DP.toFloat(), d) - StripGeometry.px(StripGeometry.PASTE_ICON_GAP_DP.toFloat(), d))
-        rebuildStyles()
+        maxTextWidthPx = newMax
+        rebuildStyles(rebuildBackground = false)
         invalidate()
     }
 
-    private fun rebuildStyles() {
+    private fun rebuildStyles(rebuildBackground: Boolean) {
+        styleRebuilds++
         // Text size: 14dp equivalent at capped font scale, shrunk to fit the 36dp pill.
         val chipPx = 36f * d
         var px = 14f * d * cappedFontScale
@@ -193,10 +211,11 @@ class PasteChipView(context: Context) : View(context) {
         }
         textSizePx = px
         pasteIcon?.setTint(tokens.title)
-        rebuildBackground()
+        if (rebuildBackground) rebuildBackground()
     }
 
     private fun rebuildBackground() {
+        backgroundRebuilds++
         val inset = StripGeometry.px(StripGeometry.CHIP_GUTTER_DP.toFloat(), d)
         val pill = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE

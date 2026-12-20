@@ -329,6 +329,30 @@ class PasteChipAccessibilityTest {
         assertEquals(before, r.commits.size)
     }
 
+    @Test fun repeatedInlineSyncKeepsPasteChipStylesAndBackgroundStable() {
+        val h = harness()
+        putClip(h, "quick copy")
+        val chip = h.pasteChip
+        h.idle(80); h.settle()
+        assertTrue("paste pill shown", chip.hasOfferForTest())
+        val style = chip.styleRebuildCountForTest()
+        val background = chip.backgroundRebuildCountForTest()
+        repeat(10) { h.service.inlineSyncForTest() }
+        h.idle(60); h.settle()
+        assertEquals("identical sync does not rebuild chip styles", style, chip.styleRebuildCountForTest())
+        assertEquals("identical sync does not rebuild chip background", background, chip.backgroundRebuildCountForTest())
+        h.service.onText("a", -1f, -1f); h.idle(60); h.service.onDelete()
+        h.idle(140); h.settle()
+        assertEquals("typing sync does not rebuild chip styles", style, chip.styleRebuildCountForTest())
+        assertEquals("typing sync does not rebuild chip background", background, chip.backgroundRebuildCountForTest())
+        assertTrue("offer returns after delete", chip.hasOfferForTest())
+        chip.applyTheme(org.iosclone.keyboard.theme.ThemeColors.Dark)
+        val darkBg = chip.backgroundRebuildCountForTest()
+        assertEquals("new theme rebuilds background once", background + 1, darkBg)
+        chip.applyTheme(org.iosclone.keyboard.theme.ThemeColors.Dark)
+        assertEquals("same theme again is a no-op", darkBg, chip.backgroundRebuildCountForTest())
+    }
+
     @Test fun typingHidesPasteAndShowsPredictionsThenFinishingOrDeletingRestoresPaste() {
         val h = harness()
         putClip(h, "quick copy")

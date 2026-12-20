@@ -30,7 +30,7 @@ class InlineAutofillServiceLifecycleTest {
     private fun fieldInfo() = EditorInfo().apply { inputType = EditorInfo.TYPE_CLASS_TEXT }
 
     private fun fakeSuggestion(widthPx: Int, heightPx: Int): InlineSuggestion {
-        val spec = InlinePresentationSpec.Builder(Size(120, heightPx), Size(600, heightPx))
+        val spec = InlinePresentationSpec.Builder(Size(widthPx, heightPx), Size(600, heightPx))
             .setStyle(Bundle()).build()
         val info = InlineSuggestionInfo::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
         InlineSuggestionInfo::class.java.getDeclaredField("mInlinePresentationSpec").apply { isAccessible = true }.set(info, spec)
@@ -42,7 +42,9 @@ class InlineAutofillServiceLifecycleTest {
 
     private fun fakeResponse(count: Int = 1): InlineSuggestionsResponse {
         val resp = InlineSuggestionsResponse::class.java.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
-        val list = (1..count).map { fakeSuggestion(120, 94) }
+        val dm = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val chipH = Math.round(36f * dm)
+        val list = (1..count).map { fakeSuggestion(Math.round(120f * dm), chipH) }
         InlineSuggestionsResponse::class.java.getDeclaredField("mInlineSuggestions").apply { isAccessible = true }.set(resp, list)
         return resp
     }
@@ -62,6 +64,15 @@ class InlineAutofillServiceLifecycleTest {
 
     @Test fun responseBeforeInputViewIsStoredAndConsumedOnInitialCreation() {
         val s = service()
+        val dm = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val chipH = Math.round(36f * dm)
+        val chipW = Math.round(120f * dm)
+        val fake = View(RuntimeEnvironment.getApplication()).apply {
+            layoutParams = ViewGroup.LayoutParams(chipW, chipH)
+        }
+        s.inlineSlotsFactoryForTest = {
+            listOf(InlineAutofillBar.BarSlot(false, chipW, chipW, chipH, chipH) { cb -> cb(fake) })
+        }
         assertNull("initial service has no root yet", field(s, "rootFrame"))
         assertTrue(s.onInlineSuggestionsResponse(fakeResponse(1)))
         val pending = field(s, "pendingInlineSlots") as? List<*>
@@ -72,6 +83,18 @@ class InlineAutofillServiceLifecycleTest {
         val bar = field(s, "inlineBar") as InlineAutofillBar
         assertTrue("pending response submitted to created bar", bar.generationForTest() >= 1L)
         assertNull("pending cleared after initial consume", field(s, "pendingInlineSlots"))
+        assertNull("valid pending slot waits for layout before attaching", fake.parent)
+        val metrics = RuntimeEnvironment.getApplication().resources.displayMetrics
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(metrics.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(metrics.heightPixels, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, metrics.widthPixels, metrics.heightPixels)
+        s.inlineSyncForTest()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertNotNull("pending suggestion attaches after initial layout", fake.parent)
+        assertTrue("pending suggestion is displayed", bar.displayedViewsForTest().contains(fake))
+        assertTrue("bar committed the valid pending suggestion", bar.hasCommittedForTest())
     }
 
     @Test fun pendingResponseIsClearedByNewFieldAndByReplacement() {

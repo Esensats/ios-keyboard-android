@@ -13,6 +13,7 @@ import org.iosclone.keyboard.dictionary.DictionaryEngine
 import org.iosclone.keyboard.dictionary.UserDictionaryDb
 import org.iosclone.keyboard.layout.KeyType
 import org.iosclone.keyboard.layout.KeyboardMode
+import org.iosclone.keyboard.layout.LanguageLayout
 import org.iosclone.keyboard.service.IOSInputMethodService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -381,29 +382,94 @@ class FieldPrivacyRuntimeTest {
         assertTrue(org.iosclone.keyboard.clipboard.ClipboardDatabase(app).getAllClips().none { it.text == "new copy after secret paste" })
     }
 
+    private fun waitForPersonal(engine: DictionaryEngine, empty: Boolean, timeoutMs: Long = 4000) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (engine.personalContextsEmptyForTest() == empty) return
+            Thread.sleep(10)
+        }
+        assertEquals(if (empty) "personal contexts cleared" else "persisted context loaded", empty, engine.personalContextsEmptyForTest())
+    }
+
     @Test fun leavingProtectedFieldRestoresPersistedPersonalContexts() {
         val h = harness()
         val engine = DictionaryEngine.shared(h.service)
         val db = UserDictionaryDb.getInstance(app)
         db.learnBigram("privacyctx", "learnednext")
+        engine.resetPersonalForTest()
         engine.reloadPersistedPersonalContexts()
-        assertFalse("persisted context loaded", engine.personalContextsEmptyForTest())
+        waitForPersonal(engine, empty = false)
         startField(h, passwordInfo(), restarting = false)
         assertTrue("protected field clears personal context memory", engine.personalContextsEmptyForTest())
         startField(h, normalInfo(), restarting = false)
-        assertFalse("leaving protection restores persisted personal contexts", engine.personalContextsEmptyForTest())
+        waitForPersonal(engine, empty = false)
     }
-    @Test fun protectedFieldTypingAndStartInputAvoidFieldTextReads() {
-        val h = harness()
-        startField(h, normalInfo(), restarting = false)
+
+    @Test fun persistedPersonalContextsOnlyReloadForQwertyActiveLanguage() {
+        val db = UserDictionaryDb.getInstance(app)
+        db.learnBigram("spanishctx", "palabra")
+        val engine = DictionaryEngine(app)
+        engine.setLanguage(LanguageLayout.SPANISH)
+        engine.resetPersonalForTest()
+        engine.reloadPersistedPersonalContexts()
+        Thread.sleep(250)
+        assertTrue("non-QWERTY active language does not load persisted personal contexts", engine.personalContextsEmptyForTest())
+    }
+
+    @Test fun protectedCursorAndTrackpadPathsDoNotReadOrRetainFieldText() {
+        val h = harness { dragSelectedText = true }
         val r = rec!!
-        r.beforeCursorCalls = 0
+        val dragField = IOSInputMethodService::class.java.getDeclaredField("dragText").apply { isAccessible = true }
+        val dragFromField = IOSInputMethodService::class.java.getDeclaredField("dragFrom").apply { isAccessible = true }
+        val anchorField = IOSInputMethodService::class.java.getDeclaredField("selectAnchor").apply { isAccessible = true }
+        val endField = IOSInputMethodService::class.java.getDeclaredField("selectEnd").apply { isAccessible = true }
+        fun zeroCounters() { r.beforeCursorCalls = 0; r.afterCursorCalls = 0; r.extractedTextCalls = 0; r.selectedTextCalls = 0 }
+        fun assertNoReads(where: String) {
+            assertEquals("$where reads no text before cursor", 0, r.beforeCursorCalls)
+            assertEquals("$where reads no text after cursor", 0, r.afterCursorCalls)
+            assertEquals("$where reads no extracted text", 0, r.extractedTextCalls)
+            assertEquals("$where reads no selected text", 0, r.selectedTextCalls)
+        }
+
+        // Normal two-finger selection retains anchor/end; entering protection clears it.
+        startField(h, normalInfo(), restarting = false)
+        h.field.setText("top secret")
+        h.field.setSelection(0, 10); h.idle(50)
+        h.service.onTrackpadSelecting(true); h.idle(30)
+        assertEquals(0, anchorField.getInt(h.service))
+        assertEquals(10, endField.getInt(h.service))
+        zeroCounters()
         startField(h, passwordInfo(), restarting = false)
-        assertEquals("protected onStartInputView must not read field text for capitalization", 0, r.beforeCursorCalls)
-        r.beforeCursorCalls = 0
-        h.service.onText("s", -1f, -1f); h.service.onText("e", -1f, -1f)
-        h.service.onDelete(); h.idle(60)
-        assertEquals("protected typing/delete must not read surrounding field text", 0, r.beforeCursorCalls)
-        assertEquals("s", h.field.text.toString())
+        assertEquals("entering protected clears retained select anchor", -1, anchorField.getInt(h.service))
+        assertEquals("entering protected clears retained select end", -1, endField.getInt(h.service))
+        assertNoReads("protected start")
+
+        // Normal drag-selected-text retains selected text; entering protection clears it.
+        startField(h, normalInfo(), restarting = false)
+        h.field.setText("top secret")
+        h.field.setSelection(0, 10); h.idle(50)
+        h.service.onTrackpadStateChanged(true); h.idle(40)
+        assertEquals("normal trackpad selection may hold selected text", "top secret", dragField.get(h.service))
+        assertEquals(0, dragFromField.getInt(h.service))
+        zeroCounters()
+        startField(h, passwordInfo(), restarting = false)
+        assertNull("entering protected clears retained drag text", dragField.get(h.service))
+        assertEquals("entering protected clears retained drag origin", -1, dragFromField.getInt(h.service))
+        assertNoReads("protected start after drag")
+
+        // Cursor, selection and trackpad calls in a protected field never read field text.
+        zeroCounters()
+        h.service.onCursorMoved(2)
+        h.service.onCursorMoved(-1)
+        h.service.onCursorMovedVertical(1)
+        h.service.onTrackpadSelecting(true)
+        h.service.onTrackpadSelecting(false)
+        h.service.onTrackpadStateChanged(true); h.idle(30)
+        h.service.onTrackpadStateChanged(false); h.idle(50)
+        assertNoReads("protected cursor/trackpad")
+        assertNull("protected cursor/trackpad retains no drag text", dragField.get(h.service))
+        assertEquals("protected cursor/trackpad retains no drag origin", -1, dragFromField.getInt(h.service))
+        assertEquals("protected cursor/trackpad retains no select anchor", -1, anchorField.getInt(h.service))
+        assertEquals("protected cursor/trackpad retains no select end", -1, endField.getInt(h.service))
     }
 }

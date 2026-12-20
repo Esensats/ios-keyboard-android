@@ -376,6 +376,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         }
     }
 
+    /** Tests: replace platform response conversion so pending-path tests can deliver deterministic slots. */
+    @Volatile var inlineSlotsFactoryForTest: ((InlineSuggestionsResponse) -> List<InlineAutofillBar.BarSlot>)? = null
+
     override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
         if (!inputActive || windowHiddenState) return false
@@ -387,7 +390,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         val density = resources.displayMetrics.density
         val chipPx = StripGeometry.px(StripGeometry.CHIP_HEIGHT_DP.toFloat(), density)
         val slots = try {
-            org.iosclone.keyboard.autofill.InlineAutofillPlatform.responseToSlots(this, response, chipPx)
+            inlineSlotsFactoryForTest?.invoke(response)
+                ?: org.iosclone.keyboard.autofill.InlineAutofillPlatform.responseToSlots(this, response, chipPx)
         } catch (_: Throwable) { emptyList() }
         val bar = inlineBar
         if (bar == null) {
@@ -566,7 +570,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 chips = metrics,
                 inlinePending = inlinePending,
                 reserveProviderPx = bar?.reserveProviderPx ?: 0,
-                pasteKind = if (!hidePaste && offer != null) offer.kind else null,
+                pasteKind = if (!hidePaste) offer.kind else null,
                 pasteNaturalWidths = pasteNatural
             )
             val plan = StripLayout.compute(input)
@@ -586,26 +590,27 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             suggestionStripView?.pasteOnlyMode = pasteOnly
             if (modeChanged) suggestionStripView?.cancelGesture()
 
-            if (chip != null) {
-                if (offer == null) {
-                    chip.clearOffer()
+            if (chip != null && offer != null) {
+                if (!pasteVisible) {
+                    chip.setShown(false)
                 } else {
-                    val mode = plan.pasteMode
-                    if (!pasteVisible || mode == null || plan.pasteWidthPx <= 0) {
-                        chip.setShown(false)
-                    } else {
-                        chip.setDisplayMode(mode, plan.pasteWidthPx, stripHeight)
-                        val lp = chip.layoutParams as? FrameLayout.LayoutParams
-                            ?: FrameLayout.LayoutParams(plan.pasteWidthPx, stripHeight, Gravity.TOP or Gravity.LEFT)
-                        lp.gravity = Gravity.TOP or Gravity.LEFT
+                    val mode = plan.pasteMode!!
+                    chip.setDisplayMode(mode, plan.pasteWidthPx, stripHeight)
+                    val gravity = Gravity.TOP or Gravity.LEFT
+                    val cur = chip.layoutParams as? FrameLayout.LayoutParams
+                    if (cur == null || cur.gravity != gravity || cur.leftMargin != plan.pasteLeftPx ||
+                        cur.topMargin != 0 || cur.width != plan.pasteWidthPx || cur.height != stripHeight) {
+                        val lp = cur ?: FrameLayout.LayoutParams(plan.pasteWidthPx, stripHeight, gravity)
+                        lp.gravity = gravity
                         lp.leftMargin = plan.pasteLeftPx
                         lp.topMargin = 0
                         lp.width = plan.pasteWidthPx
                         lp.height = stripHeight
                         chip.layoutParams = lp
-                        chip.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-                        chip.setShown(true)
                     }
+                    val dir = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+                    if (chip.layoutDirection != dir) chip.layoutDirection = dir
+                    chip.setShown(true)
                 }
             }
 
@@ -1542,6 +1547,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         punctSpaceRemoved = null
         lastGlideWord = null
         editHistory.clear()
+        clearCursorRetention()
         dictionaryEngine.undoManager.reset()
         dictionaryEngine.clearSessionStateForPrivacy()
         suggestionStripView?.showAccentBar(null, -1)
@@ -2630,13 +2636,24 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     /** Drag Selected Text: the block being moved, or null. */
     private var dragText: String? = null
 
+    /** Protected fields must not retain drag/selection/loupe text state. */
+    private fun clearCursorRetention() {
+        dragText = null
+        dragFrom = -1
+        selectAnchor = -1
+        selectEnd = -1
+        caretOnScreen = null
+    }
+
     private fun selectionNow(): Triple<Int, Int, Int>? {
+        if (inputProtected) return null
         val ex = currentInputConnection?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) ?: return null
         val len = ex.startOffset + (ex.text?.length ?: return null)
         return Triple(ex.startOffset + ex.selectionStart, ex.startOffset + ex.selectionEnd, len)
     }
 
     override fun onTrackpadSelecting(active: Boolean) {
+        if (inputProtected) { clearCursorRetention(); return }
         if (!active) { selectAnchor = -1; selectEnd = -1; return }
         dragText = null
         val (a, b, _) = selectionNow() ?: return
@@ -2648,6 +2665,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** Dropping moved words: one space where they were, a space on each side where they land (iOS). */
     private fun finishTextDrag() {
+        if (inputProtected) { clearCursorRetention(); return }
         val text = dragText ?: return
         val from = dragFrom
         dragText = null; dragFrom = -1
@@ -2671,6 +2689,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** Moves the selected text by [steps] characters without touching the clipboard. */
     private fun dragSelection(steps: Int): Boolean {
+        if (inputProtected) { clearCursorRetention(); return false }
         val text = dragText ?: return false
         val ic = currentInputConnection ?: return false
         val (a, b, len) = selectionNow() ?: return false
@@ -2748,6 +2767,15 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onCursorMoved(deltaSteps: Int) {
         val ic = currentInputConnection ?: return
+        if (inputProtected) {
+            clearCursorRetention()
+            // Protected fields never read text to compute a cursor position: move with arrow keys.
+            val code = if (deltaSteps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+            repeat(kotlin.math.abs(deltaSteps)) { sendDownUpKeyEvents(code) }
+            if (keyboardView?.isTrackpadMode == true) mainHandler.post { updateLoupe() }
+            audioHapticFeedback.performHapticFeedback(SoundType.STANDARD, preferences.hapticsEnabled, preferences.hapticsIntensity)
+            return
+        }
         if (dragSelection(deltaSteps)) return
         if (selectAnchor >= 0) {
             val len = selectionNow()?.third ?: return
@@ -2850,6 +2878,13 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onTrackpadStateChanged(active: Boolean) {
         monitorCursor(active)
+        if (inputProtected) {
+            clearCursorRetention()
+            suggestionStripView?.showLoupe(null)
+            keyPopupOverlayView?.hideCursorLoupe()
+            requestInlineSync()
+            return
+        }
         selectAnchor = -1; selectEnd = -1
         if (!active) finishTextDrag()
         dragText = if (active && preferences.dragSelectedText) currentInputConnection?.getSelectedText(0)?.toString()?.takeIf { it.isNotEmpty() } else null
@@ -3561,6 +3596,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private fun clipboardHistoryAllowed() = preferences.clipboardHistoryEnabled && !inputProtected && !isIncognito()
     private fun applyIncognito() {
         val protectedNow = inputProtected
+        dictionaryEngine.incognito = protectedNow
         if (protectedNow && !lastProtectedState) {
             enterProtectedRuntime()
         } else if (!protectedNow && lastProtectedState) {
@@ -3568,7 +3604,6 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             dictionaryEngine.reloadPersistedPersonalContexts()
         }
         lastProtectedState = protectedNow
-        dictionaryEngine.incognito = protectedNow
         suggestionStripView?.incognito = isIncognito()
         clipboardDrawerView?.historyEnabled = clipboardHistoryAllowed()
         if (::clipboardHelper.isInitialized && fieldContextKnown) clipboardHelper.onContextChanged()
