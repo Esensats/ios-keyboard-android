@@ -30,6 +30,7 @@ class InlineContentClipView(context: Context) : ViewGroup(context) {
     private var centerSingle = false
     private val lastClips = IdentityHashMap<View, IntArray>()
     private var scrollListener: ViewTreeObserver.OnScrollChangedListener? = null
+    private var activeTouchGesture = false
     private val tmp = Rect()
 
     init {
@@ -94,7 +95,15 @@ class InlineContentClipView(context: Context) : ViewGroup(context) {
             child.measure(MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ch, MeasureSpec.EXACTLY))
             if (ch > maxChildH) maxChildH = ch
         }
-        val measuredW = if (wMode == MeasureSpec.EXACTLY) wSize else naturalRowWidth()
+        // HorizontalScrollView measures children UNSPECIFIED unless fillViewport is on.
+        // Use the row's explicit planned pixel width (still allowing wrap-content callers
+        // with no positive width).
+        val plannedW = layoutParams?.width?.takeIf { it > 0 }
+        val measuredW = when {
+            wMode == MeasureSpec.EXACTLY -> wSize
+            plannedW != null -> plannedW
+            else -> naturalRowWidth()
+        }
         val measuredH = when (hMode) {
             MeasureSpec.EXACTLY -> hSize
             MeasureSpec.AT_MOST -> minOf(hSize, maxOf(dfltH, maxChildH))
@@ -158,6 +167,7 @@ class InlineContentClipView(context: Context) : ViewGroup(context) {
     }
 
     override fun onDetachedFromWindow() {
+        activeTouchGesture = false
         scrollListener?.let { l ->
             if (viewTreeObserver.isAlive) viewTreeObserver.removeOnScrollChangedListener(l)
         }
@@ -214,11 +224,41 @@ class InlineContentClipView(context: Context) : ViewGroup(context) {
         }
     }
 
+    private fun insideViewport(x: Float, y: Float): Boolean =
+        !viewport.isEmpty && x >= viewport.left && x <= viewport.right && y >= viewport.top && y <= viewport.bottom
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         computeViewport(viewport)
-        if (viewport.isEmpty || ev.x < viewport.left || ev.x > viewport.right || ev.y < viewport.top || ev.y > viewport.bottom) {
-            return false
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (!insideViewport(ev.x, ev.y)) return false
+                val handled = super.dispatchTouchEvent(ev)
+                activeTouchGesture = handled
+                return handled
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!activeTouchGesture) return false
+                if (!insideViewport(ev.x, ev.y)) {
+                    // Touch left the clipped viewport: cancel the child's gesture so a remote
+                    // surface cannot stay pressed, and consume the cancel.
+                    val cancel = MotionEvent.obtain(ev)
+                    cancel.action = MotionEvent.ACTION_CANCEL
+                    try { super.dispatchTouchEvent(cancel) } catch (_: Exception) {}
+                    cancel.recycle()
+                    activeTouchGesture = false
+                    return true
+                }
+                return super.dispatchTouchEvent(ev)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!activeTouchGesture) return false
+                activeTouchGesture = false
+                return try { super.dispatchTouchEvent(ev) } catch (_: Exception) { true }
+            }
+            else -> {
+                if (!activeTouchGesture) return false
+                return super.dispatchTouchEvent(ev)
+            }
         }
-        return super.dispatchTouchEvent(ev)
     }
 }

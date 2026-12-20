@@ -131,6 +131,7 @@ class InlineAutofillStyleTest {
                 for (wDp in widths) {
                     val content = content("Example Vault", "Vault is locked")
                     val v = Renderer.render(ctx, content.slice, style)!!
+                    assertTrue("provider chip background is ripple", v.background is android.graphics.drawable.RippleDrawable)
                     val chipW = minOf(Math.round(260f * density), Math.round((wDp - 80).coerceAtLeast(120) * density))
                     val chipH = Math.round(36f * density)
                     v.measure(View.MeasureSpec.makeMeasureSpec(chipW, View.MeasureSpec.AT_MOST),

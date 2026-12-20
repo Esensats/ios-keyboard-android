@@ -74,6 +74,8 @@ class SuggestionStripView @JvmOverloads constructor(
     var pasteOnlyMode: Boolean = false
         set(v) { if (field != v) { field = v; cancelGesture(); invalidate() } }
 
+    fun renderedAccessoriesForTest(): Triple<Boolean, Boolean, Boolean> = Triple(renderedOrb, renderedClipboard, renderedTools)
+
     val isAccentBarActive: Boolean get() = accentItems != null
     val hasStatus: Boolean get() = status != null
     val isLoupeShown: Boolean get() = loupeBefore != null
@@ -395,11 +397,11 @@ class SuggestionStripView @JvmOverloads constructor(
                 pressed = hit(e.x, e.y)
                 swipeDownX = e.x; swipeDownY = e.y; swiped = false
                 invalidate()
-                return pressed != NONE || (onSwipe != null && accentItems == null)
+                return pressed != NONE || (!inlineMode && onSwipe != null && accentItems == null)
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = e.x - swipeDownX
-                if (onSwipe != null && !swiped && kotlin.math.abs(dx) > 56 * resources.displayMetrics.density &&
+                if (!inlineMode && onSwipe != null && !swiped && kotlin.math.abs(dx) > 56 * resources.displayMetrics.density &&
                     kotlin.math.abs(dx) > 2 * kotlin.math.abs(e.y - swipeDownY)) {
                     swiped = true
                     pressed = NONE

@@ -28,9 +28,15 @@ class InlineContentClipViewTest {
 
     private class TouchView(ctx: Activity, w: Int, h: Int) : View(ctx) {
         var downs = 0
+        var cancels = 0
+        var ups = 0
         init { layoutParams = ViewGroup.LayoutParams(w, h); isClickable = true }
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) downs++
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> downs++
+                MotionEvent.ACTION_CANCEL -> cancels++
+                MotionEvent.ACTION_UP -> ups++
+            }
             return true
         }
     }
@@ -82,6 +88,43 @@ class InlineContentClipViewTest {
         assertEquals(Rect(20, 0, 120, 50), clips.last())
         row.setExternalViewport(0, 0, 0, 0)
         assertEquals(Rect(0, 0, 0, 0), clips.last())
+    }
+
+    @Test fun singleChipCentersInRealScrollViewLayout() {
+        val hsv = HorizontalScrollView(activity)
+        val row = InlineContentClipView(activity)
+        row.setCenterSingle(true)
+        val child = View(activity).apply { layoutParams = ViewGroup.LayoutParams(120, 50) }
+        row.addView(child)
+        hsv.addView(row, FrameLayout.LayoutParams(300, 100))
+        activity.setContentView(FrameLayout(activity).apply { addView(hsv, FrameLayout.LayoutParams(300, 100)) })
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+        hsv.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY))
+        hsv.layout(0, 0, 300, 100)
+        row.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY))
+        row.layout(0, 0, 300, 100)
+        assertEquals("row keeps planned lane width under UNSPECIFIED ScrollView measure", 300, row.width)
+        assertEquals("single chip centered in real layout", 90, child.left)
+    }
+
+    @Test fun touchLeavingViewportCancelsActiveChildGesture() {
+        val row = InlineContentClipView(activity)
+        val child = TouchView(activity, 300, 100)
+        row.addView(child)
+        activity.setContentView(FrameLayout(activity).apply { addView(row, FrameLayout.LayoutParams(300, 100)) })
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+        row.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY))
+        row.layout(0, 0, 300, 100)
+        row.setExternalViewport(0, 0, 120, 100)
+        fun ev(a: Int, x: Float) = MotionEvent.obtain(0, 0, a, x, 50f, 0)
+        assertTrue(row.dispatchTouchEvent(ev(MotionEvent.ACTION_DOWN, 40f)))
+        assertTrue(row.dispatchTouchEvent(ev(MotionEvent.ACTION_MOVE, 200f)))
+        assertEquals("child receives CANCEL when gesture leaves viewport", 1, child.cancels)
+        assertFalse("subsequent move after cancel is not delivered", row.dispatchTouchEvent(ev(MotionEvent.ACTION_MOVE, 220f)))
+        assertEquals(0, child.ups)
     }
 
     @Test fun touchesInClippedOutAreaDoNotHitChildButInsideTouchesPassThrough() {

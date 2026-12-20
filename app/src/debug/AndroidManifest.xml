@@ -39,7 +39,8 @@
         <activity
             android:name="org.iosclone.keyboard.debugtools.SyntheticAutofillAuthActivity"
             android:exported="false"
-            android:label="Synthetic Auth" />
+            android:label="Synthetic Auth"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity
             android:name="org.iosclone.keyboard.debugtools.DebugPrefsActivity"
             android:exported="true"

@@ -266,6 +266,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         org.iosclone.keyboard.settings.UpdateJobService.sync(this)
         // Configure privacy, history, settings and callbacks BEFORE registering the listener.
         clipboardHelper.isMasked = { clipboardMaskedForHelper() }
+        clipboardHelper.isCopyContextProtected = { clipboardCopyContextProtectedForHelper() }
         clipboardHelper.historyEnabled = { preferences.clipboardHistoryEnabled && !inputProtected && !isIncognito() }
         clipboardHelper.suggestionsEnabled = { preferences.clipboardAutoSuggest }
         clipboardHelper.onStateChanged = { state ->
@@ -284,12 +285,16 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
         // Dictation
         voiceDictationEngine.textBeforeProvider = {
-            liveDictation.clearLive()
-            try { currentInputConnection?.getTextBeforeCursor(64, 0)?.toString() ?: "" } catch (_: Exception) { "" }
+            if (inputProtected) "" else {
+                liveDictation.clearLive()
+                try { currentInputConnection?.getTextBeforeCursor(64, 0)?.toString() ?: "" } catch (_: Exception) { "" }
+            }
         }
         voiceDictationEngine.onTextRecognized = { text ->
-            liveDictation.final(text)
-            updateNextWordPredictions()
+            if (!inputProtected) {
+                liveDictation.final(text)
+                updateNextWordPredictions()
+            }
         }
         voiceDictationEngine.onCommandRecognized = { command ->
             val ic = currentInputConnection
@@ -313,10 +318,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             }
         }
         voiceDictationEngine.onPartialTextRecognized = { partial ->
-            suggestionStripView?.setDictationStatus(partial)
-            requestInlineSync()
-            // iOS: the words appear in the field as they're spoken.
-            if (!wtDescribeActive && !emojiSearchActive) liveDictation.partial(partial)
+            if (inputProtected) {
+                liveDictation.clearLive()
+            } else {
+                suggestionStripView?.setDictationStatus(partial)
+                requestInlineSync()
+                // iOS: the words appear in the field as they're spoken.
+                if (!wtDescribeActive && !emojiSearchActive) liveDictation.partial(partial)
+            }
         }
         voiceDictationEngine.onStatusChanged = { status ->
             if (voiceDictationEngine.isDictationActive) { suggestionStripView?.setDictationStatus(status); requestInlineSync() }
@@ -369,7 +378,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
-        if (!inputActive || windowHiddenState || rootFrame == null) return false
+        if (!inputActive || windowHiddenState) return false
         if (isTouchExplorationOn()) {
             retireInlineForTouchExploration()
             return false
@@ -535,6 +544,16 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 return
             }
 
+            // Bind/clear the chip offer BEFORE measuring natural widths so a freshly created
+            // input view (rotation/rebuild) plans labels correctly and keeps accessories.
+            if (chip != null) {
+                if (offer == null) {
+                    chip.clearOffer()
+                } else {
+                    chip.setRtl(rtl)
+                    chip.setOffer(offer.kind, if (offer.kind == ClipKind.ORDINARY) offer.preview else null)
+                }
+            }
             val pasteNatural = if (offer != null && !hidePaste) chip?.naturalWidths() ?: emptyMap() else emptyMap()
             val input = StripLayoutInput(
                 widthPx = width,
@@ -554,6 +573,11 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
             suggestionStripView?.setRenderedAccessories(plan.showOrb, plan.showClipboard, plan.showTools)
             val stripInline = plan.inlineActive && !inlineBlocked
+            // Inline content owns horizontal drags: disable strip/paste undo-redo swipes.
+            val swipeHandler: ((Int) -> Unit)? =
+                if (!stripInline && preferences.swipeUndoRedo) { dir -> undoRedo(redo = dir > 0) } else null
+            suggestionStripView?.onSwipe = swipeHandler
+            pasteChipView?.onSwipe = swipeHandler
             val pasteVisible = offer != null && !hidePaste && plan.pasteMode != null && plan.pasteWidthPx > 0
             val pasteOnly = pasteVisible && !stripInline
             val modeChanged = suggestionStripView?.inlineMode != stripInline ||
@@ -566,8 +590,6 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
                 if (offer == null) {
                     chip.clearOffer()
                 } else {
-                    chip.setRtl(rtl)
-                    chip.setOffer(offer.kind, if (offer.kind == ClipKind.ORDINARY) offer.preview else null)
                     val mode = plan.pasteMode
                     if (!pasteVisible || mode == null || plan.pasteWidthPx <= 0) {
                         chip.setShown(false)
@@ -1236,18 +1258,22 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (!restarting) fieldIncognitoOff = false
         deriveFieldPrivacy(info, restarting)
         if (inputProtected) enterProtectedRuntime()
+        autoCapEligibleField = autoCapEligibleField && !inputProtected
         fieldKind = if (inputClass != EditorInfo.TYPE_CLASS_TEXT) KeyboardLayoutFactory.FIELD_TEXT else when (inputVariation) {
             EditorInfo.TYPE_TEXT_VARIATION_URI -> KeyboardLayoutFactory.FIELD_URL
             EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> KeyboardLayoutFactory.FIELD_EMAIL
             else -> KeyboardLayoutFactory.FIELD_TEXT
         }
-        val autoCapWanted = preferences.autoCapitalizationEnabled && autoCapEligibleField
-        val textBeforeCursor = try { currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() } catch (e: Exception) { null }
+        val autoCapWanted = preferences.autoCapitalizationEnabled && autoCapEligibleField && !inputProtected
+        val textBeforeCursor = if (inputProtected) null else try {
+            currentInputConnection?.getTextBeforeCursor(48, 0)?.toString()
+        } catch (e: Exception) { null }
 
         // Number / phone fields open on the 123 page like iOS.
         val numericField = inputClass == EditorInfo.TYPE_CLASS_NUMBER || inputClass == EditorInfo.TYPE_CLASS_PHONE
         currentMode = when {
             numericField -> KeyboardMode.NUMERIC
+            inputProtected -> KeyboardMode.LOWERCASE
             // Auto-Capitalization off wins over the app's own caps hints (issue #5).
             !autoCapWanted -> KeyboardMode.LOWERCASE
             isCapCharacters -> KeyboardMode.CAPS_LOCK
@@ -1372,6 +1398,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun clipboardMaskedForHelper(): Boolean = !fieldContextKnown || fieldPrivacyRestricted || isIncognito()
+    private fun clipboardCopyContextProtectedForHelper(): Boolean =
+        !fieldContextKnown || fieldPrivacyRestricted || postSecretPasteProtected || isIncognito()
 
     /** Optional/redacted quick-paste offer tests: ordinary preview, or null for redacted. */
     fun quickPasteForTest(): String? {
@@ -1391,8 +1419,13 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     fun inlineBarForTest(): InlineAutofillBar? = inlineBar
 
     fun stripHostForTest(): FrameLayout? = stripHost
+    fun keyPopupOverlayForTest() = keyPopupOverlayView
 
     fun inlineEpochsForTest(): LongArray = longArrayOf(inputEpoch, viewEpoch, fieldEpoch, responseGeneration)
+
+    fun inlineSyncForTest() = syncInlineNow()
+
+    fun requestInlineSyncForTest() = requestInlineSync()
 
     /**
      * Tap contract for the quick-paste pill: revalidate identity/mask/settings/editor and
@@ -1493,8 +1526,14 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** Clear runtime state that could retain or learn protected field text. */
     private fun enterProtectedRuntime() {
+        if (translateActive) endTranslate()
         if (isComposing()) resetComposition(commit = true)
         cjkCandidates = emptyList()
+        if (liveDictation.showingLive) liveDictation.clearLive()
+        if (voiceDictationEngine.isDictationActive) {
+            voiceDictationEngine.stopListening()
+            setDictationUi(false)
+        }
         wordBuffer.clear()
         currentWordTouches.clear()
         predictiveCharProbabilities = emptyMap()
@@ -2118,7 +2157,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     // ---------------------------------------------------------------- KeyboardActionListener
 
     override fun onKey(key: KeyDefinition) {
-        if (translateActive) {
+        if (translateActive && !inputProtected) {
             when (key.keyType) {
                 KeyType.SPACE -> { translatePanel?.append(" "); retranslate() }
                 KeyType.RETURN -> insertTranslation()
@@ -2145,7 +2184,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             return
         }
 
-        if ((key.keyType == KeyType.SPACE || key.keyType == KeyType.RETURN) && composeEnd(space = key.keyType == KeyType.SPACE)) return
+        if (!inputProtected && (key.keyType == KeyType.SPACE || key.keyType == KeyType.RETURN) &&
+            composeEnd(space = key.keyType == KeyType.SPACE)) return
 
         if (inputProtected && (key.keyType == KeyType.SPACE || key.keyType == KeyType.RETURN)) {
             if (key.keyType == KeyType.SPACE) {
@@ -2243,13 +2283,13 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             emojiPickerView?.appendSearch(text)
             return
         }
-        if (translateActive) {
+        if (translateActive && !inputProtected) {
             translatePanel?.append(text)
             retranslate()
             if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
             return
         }
-        if (composeText(text)) return
+        if (!inputProtected && composeText(text)) return
         // Typing while dictating (iOS): keep listening; the live words step aside.
         if (voiceDictationEngine.isDictationActive) liveDictation.userEdited()
         lastKeyWasSpace = false
@@ -2259,7 +2299,9 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             punctSpaceRemoved = null
             ic.commitText(text, 1)
             wordBuffer.clear(); currentWordTouches.clear(); predictiveCharProbabilities = emptyMap()
+            cjkCandidates = emptyList()
             suggestionStripView?.clearSuggestions()
+            requestInlineSync()
             if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
             return
         }
@@ -2329,12 +2371,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             emojiPickerView?.deleteSearchChar()
             return
         }
-        if (translateActive) {
+        if (translateActive && !inputProtected) {
             translatePanel?.deleteChar()
             retranslate()
             return
         }
-        if (composeDelete()) return
+        if (!inputProtected && composeDelete()) return
         if (voiceDictationEngine.isDictationActive) liveDictation.userEdited()
         val ic = currentInputConnection ?: return
         if (inputProtected) {
@@ -2344,6 +2386,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
             updateNextWordPredictions()
+            requestInlineSync()
             return
         }
         val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
@@ -2458,6 +2501,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
      * Manual CAPS_LOCK and symbol/number layouts are never touched.
      */
     private fun refreshAutoCapitalization() {
+        if (inputProtected) return
         if (currentMode == KeyboardMode.CAPS_LOCK ||
             currentMode == KeyboardMode.NUMERIC ||
             currentMode == KeyboardMode.SYMBOL
@@ -2871,6 +2915,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     override fun getPredictiveCharProbabilities(): Map<Char, Double> = predictiveCharProbabilities
 
     override fun getGlideContext(): ((String) -> Long)? {
+        if (inputProtected) return null
         val textBefore = currentInputConnection?.getTextBeforeCursor(100, 0)?.toString() ?: return null
         if (textBefore.isNotEmpty() && !textBefore.last().isWhitespace()) return null
         return dictionaryEngine.glideContext(extractPreviousWords(textBefore).lastOrNull())
@@ -2894,6 +2939,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     private var swipeLen = 0
 
     override fun onDeleteSwipe(words: Int) {
+        if (inputProtected) return
         val ic = currentInputConnection ?: return
         if (swipeAnchor < 0) {
             if (isComposing()) resetComposition(commit = true)
@@ -3049,54 +3095,62 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun updateSuggestions() {
-        if (inputProtected) { suggestionStripView?.clearSuggestions(); predictiveCharProbabilities = emptyMap(); return }
-        if (!preferences.predictiveTextEnabled || wordBuffer.isEmpty()) {
-            updateNextWordPredictions()
-            return
+        try {
+            if (inputProtected) { suggestionStripView?.clearSuggestions(); predictiveCharProbabilities = emptyMap(); return }
+            if (!preferences.predictiveTextEnabled || wordBuffer.isEmpty()) {
+                updateNextWordPredictions()
+                return
+            }
+            val ic = currentInputConnection
+            if (ic == null) { predictiveCharProbabilities = emptyMap(); return }
+            val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
+            val previousWords = extractPreviousWords(textBefore)
+            val keyMatrix = wordKeyMatrix()
+            val result = dictionaryEngine.getSuggestions(
+                rawInput = wordBuffer.toString(),
+                previousWords = previousWords,
+                autocorrectEnabled = preferences.autocorrectEnabled,
+                touchPoints = currentWordTouches.takeIf { it.size == wordBuffer.length },
+                keyMatrix = keyMatrix
+            )
+            suggestionStripView?.setSuggestions(result)
+            updatePredictiveCharProbabilities()
+        } finally {
+            requestInlineSync()
         }
-        val ic = currentInputConnection
-        if (ic == null) { predictiveCharProbabilities = emptyMap(); return }
-        val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
-        val previousWords = extractPreviousWords(textBefore)
-        val keyMatrix = wordKeyMatrix()
-        val result = dictionaryEngine.getSuggestions(
-            rawInput = wordBuffer.toString(),
-            previousWords = previousWords,
-            autocorrectEnabled = preferences.autocorrectEnabled,
-            touchPoints = currentWordTouches.takeIf { it.size == wordBuffer.length },
-            keyMatrix = keyMatrix
-        )
-        suggestionStripView?.setSuggestions(result)
-        updatePredictiveCharProbabilities()
     }
 
     private fun updateNextWordPredictions() {
-        if (inputProtected) {
-            suggestionStripView?.clearSuggestions(); predictiveCharProbabilities = emptyMap()
-            return
-        }
-        if (!preferences.predictiveTextEnabled) {
-            suggestionStripView?.clearSuggestions()
+        try {
+            if (inputProtected) {
+                suggestionStripView?.clearSuggestions(); predictiveCharProbabilities = emptyMap()
+                return
+            }
+            if (!preferences.predictiveTextEnabled) {
+                suggestionStripView?.clearSuggestions()
+                updatePredictiveCharProbabilities()
+                return
+            }
+            val ic = currentInputConnection
+            if (ic == null) { predictiveCharProbabilities = emptyMap(); return }
+            val before = try { ic.getTextBeforeCursor(100, 0)?.toString() ?: "" } catch (_: Exception) { "" }
+            // Mid-word (cursor right after letters) there is nothing to predict yet.
+            if (before.isNotEmpty() && (before.last().isLetterOrDigit())) {
+                suggestionStripView?.clearSuggestions()
+                updatePredictiveCharProbabilities()
+                return
+            }
+            val previousWords = extractPreviousWords(before)
+            val nextResult = dictionaryEngine.getSuggestions(
+                rawInput = "",
+                previousWords = previousWords,
+                autocorrectEnabled = preferences.autocorrectEnabled
+            )
+            suggestionStripView?.setSuggestions(nextResult)
             updatePredictiveCharProbabilities()
-            return
+        } finally {
+            requestInlineSync()
         }
-        val ic = currentInputConnection
-        if (ic == null) { predictiveCharProbabilities = emptyMap(); return }
-        val textBefore = ic.getTextBeforeCursor(100, 0)?.toString() ?: ""
-        // Mid-word (cursor right after letters) there is nothing to predict yet.
-        if (textBefore.isNotEmpty() && (textBefore.last().isLetterOrDigit())) {
-            suggestionStripView?.clearSuggestions()
-            updatePredictiveCharProbabilities()
-            return
-        }
-        val previousWords = extractPreviousWords(textBefore)
-        val nextResult = dictionaryEngine.getSuggestions(
-            rawInput = "",
-            previousWords = previousWords,
-            autocorrectEnabled = preferences.autocorrectEnabled
-        )
-        suggestionStripView?.setSuggestions(nextResult)
-        updatePredictiveCharProbabilities()
     }
 
     /**
@@ -3213,6 +3267,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         if (currentLanguage == LanguageLayout.JAPANESE) org.iosclone.keyboard.ime.KanaConverter.toHiragana(reading.toString()) else reading.toString()
 
     private fun showComposition() {
+        if (inputProtected) { cjkCandidates = emptyList(); suggestionStripView?.clearSuggestions(); return }
         val ic = currentInputConnection ?: return
         if (currentLanguage == LanguageLayout.KOREAN) { ic.setComposingText(hangul.composing, 1); return }
         ic.setComposingText(readingDisplay(), 1)
@@ -3238,6 +3293,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     fun compositionCandidatesForTest(): List<String> = cjkCandidates.map { it.text }
 
     private fun composeText(text: String): Boolean {
+        if (inputProtected) return false
         if (!composerLanguage() || text.length != 1) { if (isComposing()) resetComposition(commit = true); return false }
         val c = text[0]
         val ic = currentInputConnection ?: return false
@@ -3256,10 +3312,12 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             showComposition()
         }
         if (currentMode == KeyboardMode.UPPERCASE) { currentMode = KeyboardMode.LOWERCASE; updateKeyboardLayout() }
+        requestInlineSync()
         return true
     }
 
     private fun composeDelete(): Boolean {
+        if (inputProtected) return false
         if (!isComposing()) return false
         val ic = currentInputConnection ?: return false
         if (currentLanguage == LanguageLayout.KOREAN) {
@@ -3271,15 +3329,18 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             if (reading.isEmpty()) { ic.setComposingText("", 1); ic.finishComposingText(); cjkCandidates = emptyList(); updateNextWordPredictions() }
             else showComposition()
         }
+        requestInlineSync()
         return true
     }
 
     /** Space: Japanese / Chinese convert to the first candidate; Korean finishes the syllable. Return: keep the reading. */
     private fun composeEnd(space: Boolean): Boolean {
+        if (inputProtected) return false
         if (!isComposing()) return false
         val ic = currentInputConnection ?: return false
         if (currentLanguage == LanguageLayout.KOREAN) {
             ic.commitText(hangul.flush() + if (space) " " else "", 1)
+            requestInlineSync()
             return space
         }
         if (space && cjkCandidates.isNotEmpty()) { composeSelect(cjkCandidates.first().text); return true }
@@ -3289,6 +3350,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
 
     /** A candidate was picked: commit it and keep converting what's left of the reading. */
     private fun composeSelect(word: String): Boolean {
+        if (inputProtected) return false
         if (reading.isEmpty()) return false
         val ic = currentInputConnection ?: return false
         val cand = cjkCandidates.firstOrNull { it.text == word } ?: return false
@@ -3298,6 +3360,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
         ic.commitText(word, 1)
         reading.setLength(0); reading.append(rest)
         if (reading.isNotEmpty()) showComposition() else { cjkCandidates = emptyList(); suggestionStripView?.clearSuggestions() }
+        requestInlineSync()
         return true
     }
 
@@ -3502,6 +3565,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
             enterProtectedRuntime()
         } else if (!protectedNow && lastProtectedState) {
             editHistory.clear()
+            dictionaryEngine.reloadPersistedPersonalContexts()
         }
         lastProtectedState = protectedNow
         dictionaryEngine.incognito = protectedNow
@@ -3590,6 +3654,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun retranslate(immediate: Boolean = false) {
+        if (inputProtected) return
         val panel = translatePanel ?: return
         if (!translateReady) return
         val text = panel.sourceText
@@ -3606,6 +3671,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun insertTranslation() {
+        if (inputProtected) return
         val panel = translatePanel ?: return
         val out = panel.translationText.trim()
         if (out.isEmpty()) return
@@ -3678,7 +3744,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun toggleDictation() {
-        if (!preferences.dictationEnabled) return
+        if (preferences.dictationEnabled.not() || inputProtected) return
         if (voiceDictationEngine.isDictationActive) {
             voiceDictationEngine.stopListening()
             setDictationUi(false)
@@ -3690,6 +3756,7 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     private fun startDictation() {
+        if (inputProtected) return
         showMainKeyboard()
         voiceDictationEngine.startListening(currentLanguage.localeCode.replace('_', '-'))
         if (voiceDictationEngine.isDictationActive) {
@@ -3756,6 +3823,8 @@ class IOSInputMethodService : InputMethodService(), KeyboardActionListener {
     }
 
     override fun onDestroy() {
+        inputActive = false
+        windowHiddenState = true
         cancelInlineSync()
         cancelPasteExpiry()
         responseGeneration++

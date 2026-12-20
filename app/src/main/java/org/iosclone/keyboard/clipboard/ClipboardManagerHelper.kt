@@ -75,6 +75,13 @@ class ClipboardManagerHelper(
 ) {
     /** True when the current field context is private/masked (password, incognito, no-learning). */
     var isMasked: () -> Boolean = { true }
+
+    /**
+     * True when a NEW observed clipboard copy must be treated as private/masked. Defaults
+     * to [isMasked]; the service includes post-secret paste protection here while keeping
+     * an existing failed code offer retryable under the field privacy gate.
+     */
+    var isCopyContextProtected: (() -> Boolean)? = null
     /** History setting; the helper additionally requires a known, non-masked ordinary copy. */
     var historyEnabled: () -> Boolean = { true }
     /** Whether offers may be shown (clipboard auto-suggest setting). */
@@ -219,7 +226,7 @@ class ClipboardManagerHelper(
             }
 
             val flagged = isSensitive(desc)
-            val maskedNow = isMasked()
+            val maskedNow = isCopyContextProtectedNow()
             val markerMatch = marker.read() == ts
             if (flagged || maskedNow || markerMatch) {
                 if (flagged || maskedNow) marker.write(ts)
@@ -341,41 +348,29 @@ class ClipboardManagerHelper(
         return raw
     }
 
-    /** Metadata-only check for Translate's Paste button; never reads the payload. */
+    /**
+     * Metadata-only check for Translate's Paste button; never reads the payload.
+     * Requires an observed, provenance-known ordinary clip that has not changed or been
+     * masked; pre-start/unknown, code, redacted and masked clips are refused.
+     */
     fun canPasteForTranslate(): Boolean {
         if (isMasked()) return false
-        val now = clock()
-        val desc = source.primaryClipDescription()
-        descriptionReads++
-        if (desc == null || !isTextMime(desc) || isSensitive(desc)) return false
-        val ts = desc.timestamp
-        if (ts <= 0L || ts < MIN_PLAUSIBLE_CLIP_TIME_MS || ts > now) return false
-        if (marker.read() == ts) return false
-        return true
+        val c = cached ?: return false
+        if (!c.provenanceKnown || c.kind != ClipKind.ORDINARY) return false
+        if (isCopyContextProtectedNow()) return false
+        return try { metadataMatches(c.identity, ClipKind.ORDINARY) } catch (_: Exception) { false }
     }
 
     /**
-     * Explicit Translate Paste: one verified read for unflagged, non-masked text.
-     * Refuses flagged/private/masked/too-large text. Never inserts history.
+     * Explicit Translate Paste: one verified read through the same observed identity and
+     * ordinary-clip policy as quick paste. Refuses unobserved/pre-start, code, redacted,
+     * flagged, masked, marker-matched or too-large text. Never inserts history.
      */
     fun readForTranslate(maxChars: Int): String? {
-        if (isMasked()) return null
-        val now = clock()
-        val pre = source.primaryClipDescription()
-        descriptionReads++
-        if (pre == null || !isTextMime(pre) || isSensitive(pre)) return null
-        val ts = pre.timestamp
-        if (ts <= 0L || ts < MIN_PLAUSIBLE_CLIP_TIME_MS || ts > now) return null
-        if (marker.read() == ts) return null
-        val clip = source.primaryClip() ?: return null
-        payloadReads++
-        val returned = clip.description
-        if (returned == null || !isTextMime(returned) || returned.timestamp != ts || isSensitive(returned)) return null
-        if (clip.itemCount != 1) return null
-        val item = clip.getItemAt(0) ?: return null
-        if (item.uri != null || item.intent != null) return null
-        val raw = try { item.text?.toString() } catch (_: Exception) { null } ?: return null
-        if (raw.isEmpty() || raw.length > MAX_CLIP_CHARS || raw.length > maxChars) return null
+        if (!canPasteForTranslate()) return null
+        val c = cached ?: return null
+        val raw = readVerifiedPayload(c.identity, ClipKind.ORDINARY) ?: return null
+        if (raw.isEmpty() || raw.length > maxChars || raw.length > MAX_CLIP_CHARS) return null
         return raw
     }
 
@@ -418,6 +413,10 @@ class ClipboardManagerHelper(
     fun copyToClipboard(text: String) {
         source.setPrimaryClip(ClipData.newPlainText("Copied Text", text))
     }
+
+    private fun isCopyContextProtectedNow(): Boolean = try {
+        isCopyContextProtected?.invoke() ?: isMasked()
+    } catch (_: Exception) { true }
 
     private fun isTextMime(description: ClipDescription): Boolean =
         description.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) ||

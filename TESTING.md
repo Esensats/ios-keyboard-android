@@ -41,7 +41,7 @@ Run one class or one test:
 | Custom key fonts: checks on the file, drawing, delete, share | `CustomFontsTest` |
 | Updater picks the right APK (debug builds take debug APKs only) | `UpdaterApkChoiceTest` |
 | Privacy: no API keys in backups or share links | `PrivacyTest` |
-| Inline autofill style/request/layout/response lifetime/accessibility | `InlineAutofillStyleTest`, `StripLayoutTest`, `InlineAutofillBarTest`, `InlineContentClipViewTest`, `PasteChipAccessibilityTest`, `InlineAutofillShotsTest` |
+| Inline autofill style/request/layout/response lifetime/accessibility | `InlineAutofillStyleTest`, `StripLayoutTest`, `InlineAutofillBarTest`, `InlineContentClipViewTest`, `InlineAutofillServiceLifecycleTest`, `PasteChipAccessibilityTest`, `InlineAutofillShotsTest` |
 | Quick paste contract and clipboard v2 privacy | `ClipboardHelperV2Test`, `QuickPasteContractTest`, `FieldPrivacyRuntimeTest`, `ClipboardPrivacyTest` |
 | i18n, manifest/method XML and backup exclusions | `InlineAutofillPolicyTest`, `AppLanguageTest` |
 | AI errors show friendly messages | `AiErrorsTest`, `GeminiClientTest` |

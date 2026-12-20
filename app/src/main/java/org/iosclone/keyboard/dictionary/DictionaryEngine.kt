@@ -830,6 +830,12 @@ class DictionaryEngine(private val context: Context) {
     /** Tests: true when no personal context/bigram is in memory. */
     fun personalContextsEmptyForTest(): Boolean = synchronized(personal) { personal.isEmpty() && personalTotal.isEmpty() }
 
+    /** Leaving a protected field: reload the persisted personal contexts/bigrams (never protected text). */
+    fun reloadPersistedPersonalContexts() {
+        synchronized(personal) { personal.clear(); personalTotal.clear() }
+        loadPersonal()
+    }
+
     /**
      * Entering a protected field (password/private, or after a redacted/code paste): drop
      * in-memory pending learning and personal context so no protected text can become the

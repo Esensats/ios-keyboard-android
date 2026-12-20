@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.os.PersistableBundle
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import org.iosclone.keyboard.clipboard.ClipKind
 import org.iosclone.keyboard.clipboard.ClipState
 import org.iosclone.keyboard.clipboard.ClipboardManagerHelper
 import org.iosclone.keyboard.dictionary.DictionaryEngine
@@ -95,14 +96,19 @@ class FieldPrivacyRuntimeTest {
 
     @Test fun numericAndTextPasswordFlagsApplyInOnStartInputBeforeClipboardWork() {
         val h = harness()
-        for (info in listOf(passwordInfo(), numericPasswordInfo(),
-            EditorInfo().apply { inputType = EditorInfo.TYPE_CLASS_TEXT; imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING })) {
+        val infos = listOf(passwordInfo(), numericPasswordInfo(),
+            EditorInfo().apply { inputType = EditorInfo.TYPE_CLASS_TEXT; imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING })
+        infos.forEachIndexed { index, info ->
             startField(h, info, restarting = false)
             assertTrue("helper masked for ${info.inputType}", helper(h).isMasked())
             val text = "clip in protected ${info.inputType}"
-            putClip(h, text)
+            val ts = System.currentTimeMillis() - 2_000L - index * 1000L
+            putClip(h, text, ts = ts)
             assertEquals("payload never read", 0, helper(h).payloadReads)
-            assertTrue(helper(h).snapshot() is ClipState.Offer && (helper(h).snapshot() as ClipState.Offer).kind == org.iosclone.keyboard.clipboard.ClipKind.REDACTED)
+            val state = helper(h).snapshot() as ClipState.Offer
+            assertEquals("fresh protected copy classified", ts, state.identity.timestampMs)
+            assertEquals(ClipKind.REDACTED, state.kind)
+            assertNull(state.preview)
             assertNull(h.service.quickPasteForTest())
             assertTrue(org.iosclone.keyboard.clipboard.ClipboardDatabase(app).getAllClips().none { it.text == text })
         }
@@ -239,6 +245,7 @@ class FieldPrivacyRuntimeTest {
         val clip = ClipData.newPlainText("t", "Hola amigo")
         cm.setPrimaryClip(clip)
         setTimestamp(cm.primaryClipDescription!!, System.currentTimeMillis() - 1000)
+        helper(h).onClipboardChangedForTest(); h.idle(100)
         helper(h).resetCountersForTest()
         h.service.startTranslate(); h.settle()
         val panel = h.service.translatePanelForTest()!!
@@ -253,6 +260,7 @@ class FieldPrivacyRuntimeTest {
         sensitive.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
         cm.setPrimaryClip(sensitive)
         setTimestamp(cm.primaryClipDescription!!, System.currentTimeMillis() - 1000)
+        helper(h).onClipboardChangedForTest(); h.idle(100)
         helper(h).resetCountersForTest()
         h.service.startTranslate(); h.settle()
         val panel2 = h.service.translatePanelForTest()!!
@@ -271,5 +279,131 @@ class FieldPrivacyRuntimeTest {
         // Metadata-only canPaste is false while masked.
         assertFalse(helper(h).canPasteForTranslate())
         assertNull(helper(h).readForTranslate(5000))
+    }
+    @Test fun leavingOpenTranslateThenEnteringPasswordClosesPanelAndTypingReachesField() {
+        val h = harness { translationEnabled = true }
+        startField(h, normalInfo(), restarting = false)
+        h.service.startTranslate(); h.settle()
+        assertTrue("Translate opened on normal field", h.service.isTranslateActive())
+        val panel = h.service.translatePanelForTest()!!
+        h.field.setText("")
+        startField(h, passwordInfo(), restarting = false)
+        h.idle(100); h.settle()
+        assertFalse("Translate closes when entering protected field", h.service.isTranslateActive())
+        assertTrue(panel.visibility != View.VISIBLE)
+        h.service.onText("p", -1f, -1f); h.service.onText("w", -1f, -1f); h.idle(60)
+        assertEquals("typed password reaches field, not Translate", "pw", h.field.text.toString())
+        assertFalse(panel.sourceText.contains("pw"))
+        h.service.onDelete(); h.idle(50)
+        assertEquals("p", h.field.text.toString())
+    }
+
+    @Test fun protectedFieldsDisableCjkCompositionAndCandidates() {
+        val h = harness {
+            enabledLanguages = listOf(
+                org.iosclone.keyboard.layout.LanguageLayout.QWERTY,
+                org.iosclone.keyboard.layout.LanguageLayout.KOREAN,
+                org.iosclone.keyboard.layout.LanguageLayout.JAPANESE,
+                org.iosclone.keyboard.layout.LanguageLayout.CHINESE_PINYIN
+            )
+        }
+        // Korean: literal jamo commit, never composing syllables or candidates.
+        h.service.onLanguageSelected(org.iosclone.keyboard.layout.LanguageLayout.KOREAN); h.settle()
+        h.field.setText("")
+        startField(h, passwordInfo(), restarting = false)
+        h.service.onText("ㅎ", -1f, -1f); h.service.onText("ㅏ", -1f, -1f); h.idle(60)
+        assertEquals("ㅎㅏ", h.field.text.toString())
+        assertTrue("no CJK candidates in protected field", h.service.compositionCandidatesForTest().isEmpty())
+        assertTrue("no suggestions in protected field", h.suggestions.all { it.isBlank() })
+
+        // Japanese: literal romaji, no kana composition or candidates.
+        h.service.onLanguageSelected(org.iosclone.keyboard.layout.LanguageLayout.JAPANESE); h.settle()
+        h.field.setText("")
+        startField(h, passwordInfo(), restarting = false)
+        h.service.onText("k", -1f, -1f); h.service.onText("a", -1f, -1f); h.idle(60)
+        assertEquals("ka", h.field.text.toString())
+        assertTrue(h.service.compositionCandidatesForTest().isEmpty())
+        assertTrue(h.suggestions.all { it.isBlank() })
+
+        // Chinese: literal pinyin, no composition or candidates.
+        h.service.onLanguageSelected(org.iosclone.keyboard.layout.LanguageLayout.CHINESE_PINYIN); h.settle()
+        h.field.setText("")
+        startField(h, passwordInfo(), restarting = false)
+        h.service.onText("n", -1f, -1f); h.service.onText("i", -1f, -1f); h.idle(60)
+        assertEquals("ni", h.field.text.toString())
+        assertTrue(h.service.compositionCandidatesForTest().isEmpty())
+        assertTrue(h.suggestions.all { it.isBlank() })
+    }
+
+    @Test fun dictationLivePartialAndFinalAreBlockedInProtectedField() {
+        val h = harness()
+        startField(h, passwordInfo(), restarting = false)
+        h.field.setText("")
+        h.service.dictateForTest("secret partial", "secret final")
+        h.idle(100); h.settle()
+        assertEquals("dictation never composes or commits into protected field", "", h.field.text.toString())
+        val liveField = IOSInputMethodService::class.java.getDeclaredField("liveDictation").apply { isAccessible = true }
+        val live = liveField.get(h.service) as org.iosclone.keyboard.dictation.LiveDictationWriter
+        assertFalse("live dictation composing cleared", live.showingLive)
+        assertTrue(h.suggestions.all { it.isBlank() })
+    }
+
+    @Test fun failedCodeDispatchStaysRetryableWhileNewCopiesAreMaskedAfterSecretPaste() {
+        val h = harness()
+        val r = rec!!
+        // First code tap fails at IPC dispatch: offer stays CODE and can be retried.
+        putClip(h, "482913")
+        r.commitResult = false
+        tapChip(h)
+        assertEquals(listOf("482913"), r.commits)
+        val kept = helper(h).snapshot() as ClipState.Offer
+        assertEquals("failed code dispatch keeps code offer", ClipKind.CODE, kept.kind)
+        assertTrue(h.service.hasQuickPasteOfferForTest())
+        // Retry succeeds with one commitText and clears the offer.
+        r.commitResult = true
+        r.commits.clear()
+        tapChip(h)
+        assertEquals(listOf("482913"), r.commits)
+        assertEquals("482913", h.text)
+        assertFalse(h.service.hasQuickPasteOfferForTest())
+        // The field is now post-secret protected: a new copied clip is masked with no payload read.
+        helper(h).resetCountersForTest()
+        val dbBefore = org.iosclone.keyboard.clipboard.ClipboardDatabase(app).getAllClips().size
+        val freshTs = System.currentTimeMillis() - 700
+        putClip(h, "new copy after secret paste", ts = freshTs)
+        assertEquals("new copy never payload-read under post-secret gate", 0, helper(h).payloadReads)
+        val masked = helper(h).snapshot() as? ClipState.Offer
+        assertTrue(masked != null && masked.kind == ClipKind.REDACTED)
+        assertNull(masked?.preview)
+        assertEquals(freshTs, masked?.identity?.timestampMs)
+        assertEquals("new post-secret copy not saved to history", dbBefore,
+            org.iosclone.keyboard.clipboard.ClipboardDatabase(app).getAllClips().size)
+        assertTrue(org.iosclone.keyboard.clipboard.ClipboardDatabase(app).getAllClips().none { it.text == "new copy after secret paste" })
+    }
+
+    @Test fun leavingProtectedFieldRestoresPersistedPersonalContexts() {
+        val h = harness()
+        val engine = DictionaryEngine.shared(h.service)
+        val db = UserDictionaryDb.getInstance(app)
+        db.learnBigram("privacyctx", "learnednext")
+        engine.reloadPersistedPersonalContexts()
+        assertFalse("persisted context loaded", engine.personalContextsEmptyForTest())
+        startField(h, passwordInfo(), restarting = false)
+        assertTrue("protected field clears personal context memory", engine.personalContextsEmptyForTest())
+        startField(h, normalInfo(), restarting = false)
+        assertFalse("leaving protection restores persisted personal contexts", engine.personalContextsEmptyForTest())
+    }
+    @Test fun protectedFieldTypingAndStartInputAvoidFieldTextReads() {
+        val h = harness()
+        startField(h, normalInfo(), restarting = false)
+        val r = rec!!
+        r.beforeCursorCalls = 0
+        startField(h, passwordInfo(), restarting = false)
+        assertEquals("protected onStartInputView must not read field text for capitalization", 0, r.beforeCursorCalls)
+        r.beforeCursorCalls = 0
+        h.service.onText("s", -1f, -1f); h.service.onText("e", -1f, -1f)
+        h.service.onDelete(); h.idle(60)
+        assertEquals("protected typing/delete must not read surrounding field text", 0, r.beforeCursorCalls)
+        assertEquals("s", h.field.text.toString())
     }
 }

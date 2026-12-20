@@ -2,12 +2,15 @@ package org.iosclone.keyboard.debugtools
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.autofill.AutofillId
 import android.view.autofill.AutofillManager
 import android.view.autofill.AutofillValue
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.service.autofill.Dataset
@@ -22,19 +25,29 @@ import org.iosclone.keyboard.R
 class SyntheticAutofillAuthActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Translucent dialog-like card: the form stays visible behind it, so Android keeps
+        // the AutofillSession alive while real setAuthentication completes.
+        val d = resources.displayMetrics.density
+        val frame = FrameLayout(this).apply { setBackgroundColor(0x66000000) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(48, 48, 48, 48)
+            setPadding((24 * d).toInt(), (20 * d).toInt(), (24 * d).toInt(), (20 * d).toInt())
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = 20 * d
+            }
         }
         root.addView(TextView(this).apply {
             text = "Synthetic vault authentication"
             textSize = 20f
+            setTextColor(Color.BLACK)
         })
         root.addView(TextView(this).apply {
             text = "Debug test provider only"
             textSize = 14f
-            setPadding(0, 12, 0, 32)
+            setTextColor(Color.DKGRAY)
+            setPadding(0, (6 * d).toInt(), 0, (16 * d).toInt())
         })
         root.addView(Button(this).apply {
             text = "Unlock and fill"
@@ -68,7 +81,10 @@ class SyntheticAutofillAuthActivity : Activity() {
                 finish()
             }
         })
-        setContentView(root)
+        frame.addView(root, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+        ))
+        setContentView(frame)
     }
 
 }

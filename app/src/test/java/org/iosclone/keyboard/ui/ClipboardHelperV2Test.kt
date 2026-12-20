@@ -78,6 +78,7 @@ class ClipboardHelperV2Test {
         val helper: ClipboardManagerHelper,
         val history: MutableList<String>,
         var masked: Boolean = false,
+        var copyProtected: Boolean = false,
         var suggest: Boolean = true,
         var historyOn: Boolean = true,
         var contextKnown: Boolean = true
@@ -98,8 +99,9 @@ class ClipboardHelperV2Test {
             elapsed = { elapsedVar },
             addClip = { history += it }
         )
-        val f = Fixture(source, h, history, masked, suggest, historyOn, contextKnown)
+        val f = Fixture(source = source, helper = h, history = history, masked = masked, suggest = suggest, historyOn = historyOn, contextKnown = contextKnown)
         h.isMasked = { f.masked }
+        h.isCopyContextProtected = { f.masked || f.copyProtected }
         h.suggestionsEnabled = { f.suggest }
         h.historyEnabled = { f.historyOn }
         if (contextKnown) h.markContextKnown()
@@ -292,10 +294,13 @@ class ClipboardHelperV2Test {
 
     @Test fun codeLikeIsNeverHistoryOrPreviewAndUsesUnicodePolicy() {
         val f = fixture()
-        for (code in listOf("482913", "1234", "0000", "123 456", "123\u00A0456", "123\u202F456", "123-456", "١٢٣٤٥٦")) {
-            ordinary(f, code, ts = now - 1_000)
+        val codes = listOf("482913", "1234", "0000", "123 456", "123\u00A0456", "123\u202F456", "123-456", "١٢٣٤٥٦")
+        codes.forEachIndexed { index, code ->
+            val ts = now - 1_000L - index * 100L
+            ordinary(f, code, ts = ts)
             val offer = f.helper.snapshot() as ClipState.Offer
             assertEquals("code $code", ClipKind.CODE, offer.kind)
+            assertEquals("fresh copy classified for $code", ts, offer.identity.timestampMs)
             assertNull("code has no preview", offer.preview)
         }
         assertTrue("no code saved to history", f.history.isEmpty())
@@ -452,39 +457,101 @@ class ClipboardHelperV2Test {
         assertTrue(f.helper.metadataMatches(id, ClipKind.REDACTED))
     }
 
-    @Test fun translateCanPasteIsMetadataOnlyAndExplicitReadRefusesPrivateOrTooLarge() {
+    @Test fun copyContextProtectionMasksNewCopiesWithoutDowngradingRetryableCodeOffer() {
         val f = fixture()
-        val clip = plainClip("translate text", now - 1000)
-        f.source.desc = clip.description; f.source.clip = clip
-        f.source.descCalls = 0; f.source.clipCalls = 0
+        val codeTs = now - 1_000L
+        ordinary(f, "482913", ts = codeTs)
+        val codeOffer = f.helper.snapshot() as ClipState.Offer
+        assertEquals(ClipKind.CODE, codeOffer.kind)
+        // Simulate post-secret protection for new copies while the field privacy mask is false.
+        f.copyProtected = true
+        // Existing code offer remains retryable through the field privacy gate.
+        f.helper.resetCountersForTest()
+        assertTrue(f.helper.metadataMatches(codeOffer.identity, ClipKind.CODE))
+        assertEquals("482913", f.helper.readVerifiedPayload(codeOffer.identity, ClipKind.CODE))
+        assertEquals(1, f.helper.payloadReads)
+        // A new copy in the post-secret field is masked before any payload read.
+        val readsBefore = f.helper.payloadReads
+        ordinary(f, "new secret after code paste", ts = now - 500L)
+        assertEquals(readsBefore, f.helper.payloadReads)
+        val redacted = f.helper.snapshot() as ClipState.Offer
+        assertEquals(ClipKind.REDACTED, redacted.kind)
+        assertNull(redacted.preview)
+        assertEquals(now - 500L, redacted.identity.timestampMs)
+        assertTrue("no history for post-secret copy", f.history.isEmpty())
+        assertEquals(now - 500L, marker.read())
+    }
+
+    @Test fun translateCanPasteIsMetadataOnlyAndExplicitReadRefusesPrivateOrTooLarge() {
+        // Pre-start / unobserved clipboard is refused before any payload read.
+        val pre = fixture()
+        val preClip = plainClip("pre-start text", now - 1000)
+        pre.source.desc = preClip.description; pre.source.clip = preClip
+        assertFalse(pre.helper.canPasteForTranslate())
+        assertNull(pre.helper.readForTranslate(5000))
+        assertEquals(0, pre.source.clipCalls)
+        assertEquals(0, pre.helper.payloadReads)
+
+        // Observed ordinary copy: canPaste is metadata-only, explicit read uses the verified read once.
+        val f = fixture()
+        ordinary(f, "translate text", ts = now - 1_000L)
+        val ordinaryIdentity = (f.helper.snapshot() as ClipState.Offer).identity
+        f.helper.resetCountersForTest()
+        f.source.clipCalls = 0
         assertTrue(f.helper.canPasteForTranslate())
         assertEquals("metadata-only canPaste never reads payload", 0, f.source.clipCalls)
         assertEquals("translate text", f.helper.readForTranslate(5000))
         assertEquals(1, f.source.clipCalls)
-        assertTrue(f.history.isEmpty())
+        assertEquals(1, f.helper.payloadReads)
+        // A second explicit check still requires the same observed identity metadata.
+        f.source.desc = plainClip("other", now - 900).description
+        assertFalse(f.helper.canPasteForTranslate())
+        assertNull(f.helper.readForTranslate(5000))
 
-        // Too large for Translate refused.
-        val big = plainClip("x".repeat(6000), now - 1000)
-        f.source.desc = big.description; f.source.clip = big
-        assertNull(f.helper.readForTranslate(5000))
-        // Sensitive refused metadata-only.
-        val sensitive = plainClip("secret", now - 1000, sensitive = true)
-        f.source.desc = sensitive.description; f.source.clip = sensitive; f.source.clipCalls = 0
-        assertFalse(f.helper.canPasteForTranslate())
-        assertNull(f.helper.readForTranslate(5000))
-        assertEquals(0, f.source.clipCalls)
-        // Masked field refused metadata-only.
-        f.masked = true
-        f.source.desc = clip.description; f.source.clip = clip; f.source.clipCalls = 0
-        assertFalse(f.helper.canPasteForTranslate())
-        assertNull(f.helper.readForTranslate(5000))
-        assertEquals(0, f.source.clipCalls)
-        // Marker-matching copy refused.
-        f.masked = false
-        marker.write(now - 1000)
-        f.source.desc = clip.description; f.source.clip = clip; f.source.clipCalls = 0
-        assertFalse(f.helper.canPasteForTranslate())
-        assertNull(f.helper.readForTranslate(5000))
-        assertEquals(0, f.source.clipCalls)
+        // Code-like observed copy: refused by the ordinary-clip Translate policy.
+        val code = fixture()
+        ordinary(code, "482913", ts = now - 1_000L)
+        code.helper.resetCountersForTest()
+        code.source.clipCalls = 0
+        assertFalse(code.helper.canPasteForTranslate())
+        assertNull(code.helper.readForTranslate(5000))
+        assertEquals(0, code.source.clipCalls)
+
+        // Too large for Translate is refused by explicit read.
+        val big = fixture()
+        big.source.desc = plainClip("x".repeat(6000), now - 1_000L).description
+        val bigClip = plainClip("x".repeat(6000), now - 1_000L)
+        big.source.desc = bigClip.description; big.source.clip = bigClip
+        big.source.fire()
+        assertTrue(big.helper.canPasteForTranslate())
+        assertNull(big.helper.readForTranslate(5000))
+
+        // Sensitive and masked refused metadata-only; marker-matching refused too.
+        val sensitive = fixture()
+        val sClip = plainClip("secret", now - 1_000L, sensitive = true)
+        sensitive.source.desc = sClip.description; sensitive.source.clip = sClip; sensitive.source.fire()
+        sensitive.helper.resetCountersForTest(); sensitive.source.clipCalls = 0
+        assertFalse(sensitive.helper.canPasteForTranslate())
+        assertNull(sensitive.helper.readForTranslate(5000))
+        assertEquals(0, sensitive.source.clipCalls)
+
+        val masked = fixture()
+        ordinary(masked, "masked text", ts = now - 1_000L)
+        masked.masked = true
+        masked.helper.onContextChanged()
+        masked.helper.resetCountersForTest(); masked.source.clipCalls = 0
+        assertFalse(masked.helper.canPasteForTranslate())
+        assertNull(masked.helper.readForTranslate(5000))
+        assertEquals(0, masked.source.clipCalls)
+
+        val markerF = fixture()
+        val markerTs = now - 1_000L
+        ordinary(markerF, "marker text", ts = markerTs)
+        marker.write(markerTs)
+        markerF.helper.resetCountersForTest(); markerF.source.clipCalls = 0
+        assertFalse(markerF.helper.canPasteForTranslate())
+        assertNull(markerF.helper.readForTranslate(5000))
+        assertEquals(0, markerF.source.clipCalls)
+        assertTrue(ordinaryIdentity.generation >= 0)
     }
 }

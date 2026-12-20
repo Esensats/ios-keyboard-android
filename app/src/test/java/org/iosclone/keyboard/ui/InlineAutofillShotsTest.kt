@@ -94,24 +94,21 @@ class InlineAutofillShotsTest {
             chip.setRtl(rtl)
             chip.setOffer(pasteKind, if (pasteKind == ClipKind.ORDINARY) pastePreview else null)
         }
-        val chipViews = providers.mapIndexed { idx, p ->
-            val w = when {
+        val providerWidths = providers.indices.map { idx ->
+            when {
                 idx == pinnedIndex -> Math.round(150f * density)
                 providers.size == 1 -> Math.round(210f * density)
                 else -> Math.round(160f * density)
             }
-            providerView(p.second.first, p.second.second, dark, rtl, w, fontScale)
+        }
+        val chipViews = providers.mapIndexed { idx, p ->
+            providerView(p.second.first, p.second.second, dark, rtl, providerWidths[idx], fontScale)
         }
         val pasteWidths = if (pasteKind != null) chip.naturalWidths() else emptyMap()
         val plan = StripLayout.compute(StripLayoutInput(
             widthPx = width, density = density, rtl = rtl,
             configuredOrb = true, configuredClipboard = true, configuredTools = showTools, incognito = showEar,
-            chips = providers.mapIndexed { i, _ -> ProviderChipMetric(
-                when {
-                    i == pinnedIndex -> Math.round(150f * density)
-                    providers.size == 1 -> Math.round(210f * density)
-                    else -> Math.round(160f * density)
-                }, i == pinnedIndex) },
+            chips = providers.mapIndexed { i, _ -> ProviderChipMetric(providerWidths[i], i == pinnedIndex) },
             inlinePending = false, reserveProviderPx = Math.round(96f * density),
             pasteKind = pasteKind, pasteNaturalWidths = pasteWidths
         ))
@@ -144,17 +141,32 @@ class InlineAutofillShotsTest {
             c.clipRect(laneL.toFloat(), 0f, laneR.toFloat(), stripH.toFloat())
             val gap = Math.round(6f * density)
             val scrollMetrics = plan.scrollIndices.mapNotNull { idx ->
-                chipViews.getOrNull(idx)?.let { idx to (if (idx == pinnedIndex) Math.round(150f * density) else Math.round(160f * density)) }
+                chipViews.getOrNull(idx)?.let { idx to providerWidths[idx] }
             }
             val total = scrollMetrics.sumOf { it.second } + gap * (scrollMetrics.size - 1).coerceAtLeast(0)
-            var x = if (plan.centerSingle) laneL + (laneR - laneL - total) / 2 else if (rtl) laneR - total else laneL
-            for ((idx, w) in scrollMetrics) {
-                val v = chipViews[idx]
-                c.save()
-                c.translate(x.toFloat(), top)
-                v.draw(c)
-                c.restore()
-                x += w + gap
+            if (plan.centerSingle) {
+                var x = laneL + (laneR - laneL - total) / 2
+                for ((idx, w) in scrollMetrics) {
+                    val v = chipViews[idx]
+                    c.save(); c.translate(x.toFloat(), top); v.draw(c); c.restore()
+                    x += w + gap
+                }
+            } else if (rtl) {
+                // Logical start is the right edge. Overlapping rows keep the first chip at
+                // the right-hand scroll range (right edge), then lay following chips left.
+                var right = laneR
+                for ((idx, w) in scrollMetrics) {
+                    val v = chipViews[idx]
+                    c.save(); c.translate((right - w).toFloat(), top); v.draw(c); c.restore()
+                    right -= w + gap
+                }
+            } else {
+                var x = laneL
+                for ((idx, w) in scrollMetrics) {
+                    val v = chipViews[idx]
+                    c.save(); c.translate(x.toFloat(), top); v.draw(c); c.restore()
+                    x += w + gap
+                }
             }
             c.restore()
             if (plan.inlineMode == InlineLayoutMode.PINNED_TRAILING && plan.pinnedIndices.isNotEmpty()) {

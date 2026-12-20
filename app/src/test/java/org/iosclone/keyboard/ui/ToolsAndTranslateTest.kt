@@ -154,6 +154,9 @@ class ToolsAndTranslateTest {
                 f.setLong(cm.primaryClipDescription!!, System.currentTimeMillis())
             }
         } catch (_: Exception) {}
+        val helperField = org.iosclone.keyboard.service.IOSInputMethodService::class.java.getDeclaredField("clipboardHelper").apply { isAccessible = true }
+        (helperField.get(h.service) as org.iosclone.keyboard.clipboard.ClipboardManagerHelper).onClipboardChangedForTest()
+        h.idle(100)
         h.service.startTranslate(); h.settle()
         val panel = h.service.translatePanelForTest()!!
         assertTrue("Paste offered while empty", panel.pasteShownForTest())

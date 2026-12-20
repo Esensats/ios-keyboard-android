@@ -60,6 +60,7 @@ class PasteChipView(context: Context) : View(context) {
     private var swipeDownY = 0f
     private var swiped = false
     private var downInside = false
+    private var touchSequenceActive = false
     private var pasteIcon: Drawable? = null
 
     private val touchSlop: Int get() = maxOf((24f * d).toInt(), ViewConfiguration.get(context).scaledTouchSlop)
@@ -72,7 +73,10 @@ class PasteChipView(context: Context) : View(context) {
         visibility = GONE
         setWillNotDraw(false)
         setOnClickListener {
-            if (!hasOffer) return@setOnClickListener
+            if (!hasOffer || !shown || !isClickable) return@setOnClickListener
+            // Touch sequences already captured their context on ACTION_DOWN. Programmatic,
+            // keyboard and TalkBack clicks have no DOWN, so capture here on activation.
+            if (!touchSequenceActive) onPressStart?.invoke()
             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             onPasteRequested?.invoke()
         }
@@ -91,7 +95,7 @@ class PasteChipView(context: Context) : View(context) {
         val p = preview ?: return tr("Paste")
         if (p.isEmpty()) return tr("Paste")
         // Isolate the clipboard preview so it cannot reorder the localized action label.
-        return tr("Paste") + "  \u201C\u2068" + p + "\u2069\u201D"
+        return tr("Paste") + " \u201C\u2068" + p + "\u2069\u201D"
     }
 
     private fun labelForMode(m: PasteChipMode): String = when (m) {
@@ -293,7 +297,7 @@ class PasteChipView(context: Context) : View(context) {
     }
 
     override fun performClick(): Boolean {
-        if (!hasOffer) return false
+        if (!hasOffer || !shown || !isClickable) return false
         return super.performClick()
     }
 
@@ -301,6 +305,7 @@ class PasteChipView(context: Context) : View(context) {
         isPressed = false
         swiped = false
         downInside = false
+        touchSequenceActive = false
         invalidate()
     }
 
@@ -313,6 +318,7 @@ class PasteChipView(context: Context) : View(context) {
                 swipeDownY = event.y
                 swiped = false
                 downInside = true
+                touchSequenceActive = true
                 isPressed = true
                 onPressStart?.invoke()
                 invalidate()
@@ -332,6 +338,7 @@ class PasteChipView(context: Context) : View(context) {
                 isPressed = false
                 if (swiped) {
                     swiped = false
+                    touchSequenceActive = false
                     val dir = if (event.x < swipeDownX) -1 else 1
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     invalidate()
@@ -340,7 +347,10 @@ class PasteChipView(context: Context) : View(context) {
                 }
                 val inside = animationXInside(event.x, event.y)
                 invalidate()
+                // Keep touchSequenceActive true during performClick so the listener uses the
+                // ACTION_DOWN capture and never overwrites it with a newer offer.
                 if (downInside && inside) performClick()
+                touchSequenceActive = false
                 downInside = false
                 return true
             }

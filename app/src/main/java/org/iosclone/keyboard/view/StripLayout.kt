@@ -134,22 +134,13 @@ object StripLayout {
             val minProv = minProviderNeeded()
             for (mode in candidateModes(kind)) {
                 val natural = input.pasteNaturalWidths[mode] ?: continue
-                var modeWidth = natural
-                if (mode == PasteChipMode.PREVIEW && !inlineActive) {
-                    // Ordinary strip: a long ordinary preview is clamped to the content area.
-                    modeWidth = min(natural, avail)
-                    if (modeWidth <= 0) continue
-                    return Fit(mode, modeWidth, 0, cl, cr)
-                }
-                if (mode == PasteChipMode.ICON && !inlineActive) {
-                    modeWidth = min(natural, avail)
-                    if (modeWidth <= 0) continue
-                    return Fit(mode, modeWidth, 0, cl, cr)
-                }
-                val needed = if (inlineActive) modeWidth + gap + minProv else modeWidth
+                if (natural <= 0) continue
+                // Progressive degradation: if the full preview or full label does not fit,
+                // continue to the next mode instead of clamping/ellipsizing it.
+                val needed = if (inlineActive) natural + gap + minProv else natural
                 if (needed > avail) continue
-                val providerLane = if (inlineActive) avail - modeWidth - gap else 0
-                return Fit(mode, modeWidth, providerLane, cl, cr)
+                val providerLane = if (inlineActive) avail - natural - gap else 0
+                return Fit(mode, natural, providerLane, cl, cr)
             }
             return null
         }

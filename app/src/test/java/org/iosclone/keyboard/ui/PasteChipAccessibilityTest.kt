@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.autofill.inline.Renderer
 import org.iosclone.keyboard.clipboard.ClipKind
 import org.iosclone.keyboard.clipboard.ClipboardManagerHelper
@@ -63,13 +64,42 @@ class PasteChipAccessibilityTest {
         catch (_: Exception) { ClipDescription::class.java.getDeclaredField("mTimeStamp").apply { isAccessible = true }.setLong(d, ts) }
     }
 
-    private fun putClip(h: TypingHarness, text: String, code: Boolean = false) {
+    private fun putClip(h: TypingHarness, text: String, code: Boolean = false, ts: Long = System.currentTimeMillis() - 1000) {
         val cm = app.getSystemService(ClipboardManager::class.java)
         val clip = ClipData.newPlainText("t", text)
         cm.setPrimaryClip(clip)
-        setTimestamp(cm.primaryClipDescription!!, System.currentTimeMillis() - 1000)
+        setTimestamp(cm.primaryClipDescription!!, ts)
         helper(h).onClipboardChangedForTest()
         h.idle(120); h.settle()
+    }
+
+    private fun submitFakeInlineChip(h: TypingHarness, widthDp: Int = 120): View {
+        val bar = h.service.inlineBarForTest()!!
+        val dm = app.resources.displayMetrics.density
+        val chipH = Math.round(36f * dm)
+        val view = View(app).apply {
+            layoutParams = android.view.ViewGroup.LayoutParams(Math.round(widthDp * dm), chipH)
+        }
+        bar.submitResponse(listOf(InlineAutofillBar.BarSlot(
+            pinned = false,
+            minWidthPx = Math.round(48f * dm), maxWidthPx = bar.maxChipWidthPx,
+            minHeightPx = chipH, maxHeightPx = chipH,
+            inflate = { cb -> cb(view) }
+        )))
+        h.idle(100); h.settle()
+        return view
+    }
+
+    private fun findPasteChip(v: View): PasteChipView? {
+        if (v is PasteChipView) return v
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) findPasteChip(v.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    private fun findStripView(v: View): SuggestionStripView? {
+        if (v is SuggestionStripView) return v
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) findStripView(v.getChildAt(i))?.let { return it }
+        return null
     }
 
     @Test fun oneRealPasteChipViewDirectChildOfStripHostAllModes() {
@@ -115,6 +145,8 @@ class PasteChipAccessibilityTest {
         assertEquals(PasteChipMode.PREVIEW, chip.modeForTest())
         assertTrue(chip.displayedLabelForTest().startsWith("Paste"))
         assertTrue(chip.displayedLabelForTest().contains("short note"))
+        assertTrue("single space before preview quote", chip.displayedLabelForTest().startsWith("Paste \u201C\u2068short note"))
+        assertFalse("no double space before preview quote", chip.displayedLabelForTest().startsWith("Paste  "))
         // Accessible label never includes preview content.
         assertEquals(tr("Paste"), chip.contentDescription)
         assertFalse(chip.contentDescription.toString().contains("short note"))
@@ -258,5 +290,222 @@ class PasteChipAccessibilityTest {
         bar.clearAll(); h.idle(120); h.settle()
         assertFalse(h.strip.inlineMode)
         assertTrue("predictions restored after inline clears", h.suggestions.any { it.isNotBlank() })
+    }
+    @Test fun programmaticAndAccessibilityClicksPasteOrdinaryAndRedacted() {
+        val h = harness()
+        val r = rec!!
+        putClip(h, "access click")
+        assertEquals(tr("Paste"), h.pasteChip.contentDescription)
+        assertTrue("performClick on visible chip succeeds", h.pasteChip.performClick())
+        h.idle(80)
+        assertEquals(listOf("access click"), r.commits)
+        assertEquals("access click", h.text)
+        assertFalse(h.service.hasQuickPasteOfferForTest())
+
+        // TalkBack / accessibility ACTION_CLICK on a redacted offer dispatches editor Paste only.
+        val cm = app.getSystemService(android.content.ClipboardManager::class.java)
+        val marked = ClipData.newPlainText("t", "marked-private-click")
+        marked.description.extras = android.os.PersistableBundle().apply {
+            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+        cm.setPrimaryClip(marked)
+        setTimestamp(cm.primaryClipDescription!!, System.currentTimeMillis() - 500)
+        helper(h).onClipboardChangedForTest(); h.idle(120); h.settle()
+        assertTrue(h.service.quickPasteRedactedForTest())
+        r.commits.clear(); r.actions.clear()
+        assertTrue("ACTION_CLICK succeeds", h.pasteChip.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
+        h.idle(80)
+        assertEquals(listOf(android.R.id.paste), r.actions)
+        assertTrue(r.commits.isEmpty())
+
+        // Hidden-but-bound chip cannot be clicked programmatically or by accessibility.
+        putClip(h, "hidden click target", ts = System.currentTimeMillis() - 400)
+        val before = r.commits.size
+        h.service.onAccentBar(listOf("a", "b"), 0); h.idle(100); h.settle()
+        assertFalse(h.pasteChip.hasOfferForTest())
+        assertFalse("hidden chip performClick refused", h.pasteChip.performClick())
+        h.pasteChip.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null)
+        h.idle(50)
+        assertEquals(before, r.commits.size)
+    }
+
+    @Test fun typingHidesPasteAndShowsPredictionsThenFinishingOrDeletingRestoresPaste() {
+        val h = harness()
+        putClip(h, "quick copy")
+        assertTrue("paste pill shown", h.pasteChip.hasOfferForTest())
+        assertTrue("paste owns centre lane", h.strip.pasteOnlyMode)
+        h.service.onText("h", -1f, -1f); h.service.onText("e", -1f, -1f); h.service.onText("l", -1f, -1f)
+        h.idle(120); h.settle()
+        assertFalse("paste hides while typing a word", h.pasteChip.hasOfferForTest())
+        assertFalse("predictions lane restored", h.strip.pasteOnlyMode)
+        assertTrue("suggestions visible while typing", h.suggestions.any { it.isNotBlank() })
+        // Finishing the word brings the fresh offer back cleanly in paste-only mode.
+        h.service.onKey(h.keyOf(KeyType.SPACE)); h.idle(150); h.settle()
+        assertTrue("paste returns after finishing word", h.pasteChip.hasOfferForTest())
+        assertTrue("paste-only mode again", h.strip.pasteOnlyMode)
+        // Deleting a typed word to empty also brings the pill back.
+        h.service.onText("a", -1f, -1f); h.idle(80); h.settle()
+        assertFalse(h.pasteChip.hasOfferForTest())
+        h.service.onDelete(); h.idle(120); h.settle()
+        assertTrue("paste returns when delete empties the word buffer", h.pasteChip.hasOfferForTest())
+        assertTrue(h.strip.pasteOnlyMode)
+    }
+
+    @Test fun recreatedInputViewPlansPasteFromBoundOfferAndKeepsAccessories() {
+        val h = harness()
+        putClip(h, "short note")
+        val oldChip = h.pasteChip
+        assertTrue(oldChip.hasOfferForTest())
+        val newRoot = h.service.onCreateInputView()
+        val dm = app.resources.displayMetrics.density
+        val w = Math.round(app.resources.configuration.screenWidthDp * dm).coerceAtLeast(300)
+        newRoot.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        newRoot.layout(0, 0, w, newRoot.measuredHeight)
+        h.idle(120)
+        h.service.inlineSyncForTest(); h.idle(60)
+        val newChip = findPasteChip(newRoot)!!
+        val newStrip = findStripView(newRoot)!!
+        assertEquals(View.VISIBLE, newChip.visibility)
+        assertTrue(newChip.hasOfferForTest())
+        assertEquals("new view plans preview without stale empty widths", PasteChipMode.PREVIEW, newChip.modeForTest())
+        val (orb, clip, tools) = newStrip.renderedAccessoriesForTest()
+        assertTrue("orb kept on recreated view", orb)
+        assertTrue("clipboard kept on recreated view", clip)
+        assertEquals("tools stay configured off", false, tools)
+        assertFalse("old chip cleared on host replacement", oldChip.hasOfferForTest())
+    }
+
+    @Test fun swipesAreDisabledWhileInlineOwnsLaneAndReturnAfterClear() {
+        val h = harness { swipeUndoRedo = true }
+        h.reportSelectionChanges()
+        h.forceCase = true
+        h.tapType("good morning "); h.idle(150)
+        val typed = h.text
+        putClip(h, "recent clip")
+        submitFakeInlineChip(h)
+        h.idle(100); h.settle()
+        assertTrue("inline lane active", h.strip.inlineMode)
+        val chip = h.pasteChip
+        assertTrue(chip.hasOfferForTest())
+        val d = app.resources.displayMetrics.density
+        val y = chip.height / 2f; val x0 = chip.width / 2f
+        var t = 0L
+        fun swipeOnChip(dx: Float) {
+            t = 0
+            fun e(a: Int, x: Float) { chip.dispatchTouchEvent(android.view.MotionEvent.obtain(0, t, a, x, y, 0)); t += 16; h.idle(16) }
+            e(android.view.MotionEvent.ACTION_DOWN, x0)
+            for (i in 1..8) e(android.view.MotionEvent.ACTION_MOVE, x0 + dx * d * i / 8)
+            e(android.view.MotionEvent.ACTION_UP, x0 + dx * d)
+            h.idle(120)
+        }
+        swipeOnChip(-120f)
+        assertEquals("swipe does not undo while inline owns lane", typed, h.text)
+        val bar = h.service.inlineBarForTest()!!
+        bar.clearAll(); h.idle(120); h.settle()
+        assertFalse(h.strip.inlineMode)
+        swipeOnChip(-120f)
+        assertTrue("swipe works again after inline clears: '$typed' -> '${h.text}'", h.text.length < typed.length)
+    }
+
+    @Test fun cjkCompositionSuspendsThenRestoresInlineAndPaste() {
+        val h = harness {
+            enabledLanguages = listOf(
+                org.iosclone.keyboard.layout.LanguageLayout.QWERTY,
+                org.iosclone.keyboard.layout.LanguageLayout.KOREAN,
+                org.iosclone.keyboard.layout.LanguageLayout.JAPANESE,
+                org.iosclone.keyboard.layout.LanguageLayout.CHINESE_PINYIN
+            )
+        }
+        val bar = h.service.inlineBarForTest()!!
+        h.service.onLanguageSelected(org.iosclone.keyboard.layout.LanguageLayout.KOREAN); h.settle()
+        putClip(h, "cjk copy")
+        val fake = submitFakeInlineChip(h)
+        h.idle(100); h.settle()
+        assertTrue(h.strip.inlineMode)
+        // Korean composition start suspends inline and hides paste.
+        h.service.onText("ㅎ", -1f, -1f); h.idle(120); h.settle()
+        assertTrue("Korean composition active", h.service.isComposing())
+        assertTrue("Korean composition suspends bar", bar.isSuspendedForTest())
+        assertNull("displayed chip detached while composing", fake.parent)
+        assertFalse("paste hidden during composition", h.pasteChip.hasOfferForTest())
+        // Space ends Korean composition and restores the latest committed generation.
+        h.service.onKey(h.keyOf(KeyType.SPACE)); h.idle(120); h.settle()
+        assertFalse("bar restored after Korean composition", bar.isSuspendedForTest())
+        assertNotNull("inline chip reattached after composition", fake.parent)
+        assertTrue("inline lane restored", h.strip.inlineMode)
+        assertTrue("paste restored", h.pasteChip.hasOfferForTest())
+
+        // Japanese composition start via kana candidate, then backspace to empty restores.
+        h.service.onLanguageSelected(org.iosclone.keyboard.layout.LanguageLayout.JAPANESE); h.settle()
+        h.idle(100); h.settle()
+        h.service.onText("k", -1f, -1f); h.idle(120); h.settle()
+        assertTrue("Japanese composition suspends bar", bar.isSuspendedForTest())
+        assertFalse("paste hidden during Japanese composition", h.pasteChip.hasOfferForTest())
+        h.service.onDelete(); h.idle(150); h.settle()
+        assertFalse("bar restored after JP backspace ends composition", bar.isSuspendedForTest())
+        assertTrue("inline lane restored", h.strip.inlineMode)
+        // Candidate selection via space also ends composition and restores.
+        h.service.onText("k", -1f, -1f); h.service.onText("a", -1f, -1f); h.idle(100); h.settle()
+        assertTrue(bar.isSuspendedForTest())
+        h.service.onKey(h.keyOf(KeyType.SPACE)); h.idle(150); h.settle()
+        assertFalse("bar restored after candidate selection", bar.isSuspendedForTest())
+
+        // Chinese composition start/end via backspace restores as well.
+        h.service.onLanguageSelected(org.iosclone.keyboard.layout.LanguageLayout.CHINESE_PINYIN); h.settle()
+        h.idle(100); h.settle()
+        h.service.onText("n", -1f, -1f); h.idle(120); h.settle()
+        assertTrue(bar.isSuspendedForTest())
+        h.service.onDelete(); h.idle(150); h.settle()
+        assertFalse(bar.isSuspendedForTest())
+        assertTrue(h.strip.inlineMode)
+    }
+
+    @Test fun languageOverlayToolsPopupAndLoupesHideAndRestoreStripContent() {
+        val h = harness()
+        putClip(h, "blocker copy")
+        val fake = submitFakeInlineChip(h)
+        val bar = h.service.inlineBarForTest()!!
+        h.idle(100); h.settle()
+        assertTrue(h.strip.inlineMode)
+        // Language download overlay loading and failure both block.
+        val overlay = h.service.languageOverlayForTest()!!
+        overlay.showDownloading("Spanish", 2)
+        h.service.inlineSyncForTest(); h.idle(80)
+        assertTrue("loading overlay suspends inline", bar.isSuspendedForTest())
+        assertFalse("loading overlay hides paste", h.pasteChip.hasOfferForTest())
+        overlay.showFailed("Spanish", "English")
+        h.service.inlineSyncForTest(); h.idle(80)
+        assertTrue("failure overlay suspends inline", bar.isSuspendedForTest())
+        assertFalse("failure overlay hides paste", h.pasteChip.hasOfferForTest())
+        overlay.hide(); h.service.inlineSyncForTest(); h.idle(120); h.settle()
+        assertFalse("overlay clear restores bar", bar.isSuspendedForTest())
+        assertTrue("overlay clear restores inline", h.strip.inlineMode)
+        assertTrue("overlay clear restores paste", h.pasteChip.hasOfferForTest())
+        // Tools popup blocks and dismiss restores.
+        h.service.showToolsBar(null); h.idle(100)
+        h.service.inlineSyncForTest(); h.idle(80)
+        if (org.iosclone.keyboard.view.ToolsBar.anyShowing()) {
+            assertTrue("tools popup suspends inline", bar.isSuspendedForTest())
+            assertFalse("tools popup hides paste", h.pasteChip.hasOfferForTest())
+            org.iosclone.keyboard.view.ToolsBar.dismissAll(); h.idle(120); h.settle()
+            assertFalse("tools dismiss restores bar", bar.isSuspendedForTest())
+            assertTrue(h.strip.inlineMode)
+        }
+        // In-strip loupe fallback blocks; clearing restores.
+        h.strip.showLoupe("before", "after"); h.service.inlineSyncForTest(); h.idle(80)
+        assertTrue("in-strip loupe suspends inline", bar.isSuspendedForTest())
+        assertFalse("in-strip loupe hides paste", h.pasteChip.hasOfferForTest())
+        h.strip.showLoupe(null); h.service.inlineSyncForTest(); h.idle(120); h.settle()
+        assertFalse("loupe clear restores bar", bar.isSuspendedForTest())
+        // Floating cursor loupe (trackpad) blocks; hiding restores.
+        h.service.keyPopupOverlayForTest()?.showCursorLoupe(100f, 60f, 40f, "a", "b")
+        h.service.inlineSyncForTest(); h.idle(80)
+        assertTrue("floating loupe suspends inline", bar.isSuspendedForTest())
+        assertFalse("floating loupe hides paste", h.pasteChip.hasOfferForTest())
+        h.service.keyPopupOverlayForTest()?.hideCursorLoupe()
+        h.service.inlineSyncForTest(); h.idle(120); h.settle()
+        assertFalse("floating loupe clear restores", bar.isSuspendedForTest())
+        assertTrue(h.strip.inlineMode)
+        assertNotNull(fake.parent)
     }
 }

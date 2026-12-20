@@ -50,11 +50,24 @@ class StripLayoutTest {
         assertTrue(r.scrollLaneRightPx - r.scrollLaneLeftPx >= px(96))
     }
 
-    @Test fun ordinaryStripClampsLongPreviewPillToContentArea() {
-        val flush = StripLayout.compute(input(393, chips = emptyList(),
-            kind = ClipKind.ORDINARY, widths = pasteWidths(px(500), px(220), px(120))))
-        assertEquals(PasteChipMode.PREVIEW, flush.pasteMode)
-        assertEquals(flush.contentRightPx - flush.contentLeftPx, flush.pasteWidthPx)
+    @Test fun ordinaryLongPreviewDropsToPasteLabelInsteadOfClampingOrEllipsizing() {
+        // 320dp with orb + clipboard: content = 220dp. Preview 300dp does not fit; drop preview
+        // to the complete localized Paste label instead of clamping/ellipsizing it.
+        val label = StripLayout.compute(input(320, chips = emptyList(),
+            kind = ClipKind.ORDINARY, widths = pasteWidths(px(300), px(90), px(90), px(48))))
+        assertEquals(PasteChipMode.FULL_LABEL, label.pasteMode)
+        assertEquals(px(90), label.pasteWidthPx)
+        assertTrue("label fits completely", label.pasteWidthPx <= label.contentRightPx - label.contentLeftPx)
+        // If that label also does not fit, degrade again to the complete icon pill.
+        val icon = StripLayout.compute(input(320, chips = emptyList(),
+            kind = ClipKind.ORDINARY, widths = pasteWidths(px(300), px(260), px(120), px(48))))
+        assertEquals(PasteChipMode.ICON, icon.pasteMode)
+        assertEquals(px(48), icon.pasteWidthPx)
+        // A short preview that does fit still uses the full preview pill.
+        val short = StripLayout.compute(input(320, chips = emptyList(),
+            kind = ClipKind.ORDINARY, widths = pasteWidths(px(160), px(90), px(90), px(48))))
+        assertEquals(PasteChipMode.PREVIEW, short.pasteMode)
+        assertEquals(px(160), short.pasteWidthPx)
     }
 
     @Test fun progressiveDegradationWithProvider() {

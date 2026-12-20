@@ -34,6 +34,15 @@ class InlineAutofillBarTest {
     private val stripH = Math.round(46f * density)
     private val maxW = Math.round(280f * density)
 
+    private var lastHost: FrameLayout? = null
+
+    private fun layoutHost() {
+        val host = lastHost ?: return
+        host.measure(View.MeasureSpec.makeMeasureSpec(Math.round(393 * density), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(stripH, View.MeasureSpec.EXACTLY))
+        host.layout(0, 0, Math.round(393 * density), stripH)
+    }
+
     private fun newBar(): InlineAutofillBar {
         val host = FrameLayout(activity)
         val bar = InlineAutofillBar(activity)
@@ -41,9 +50,8 @@ class InlineAutofillBarTest {
         host.addView(bar, FrameLayout.LayoutParams(Math.round(393 * density), stripH))
         activity.setContentView(host)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
-        host.measure(View.MeasureSpec.makeMeasureSpec(Math.round(393 * density), View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(stripH, View.MeasureSpec.EXACTLY))
-        host.layout(0, 0, Math.round(393 * density), stripH)
+        lastHost = host
+        layoutHost()
         return bar
     }
 
@@ -79,6 +87,23 @@ class InlineAutofillBarTest {
         ))
         bar.applyPlan(plan)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+        layoutHost()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+    }
+
+    @Test fun singleSuggestionIsActuallyCenteredInMeasuredLane() {
+        val bar = newBar()
+        val laneWidth = Math.round(393 * density)
+        val chipW = Math.round(160 * density)
+        val view = fakeView(chipW, chipH)
+        bar.submitResponse(listOf(syncSlot(view)))
+        applyPlan(bar)
+        assertEquals(View.VISIBLE, view.visibility)
+        val loc = IntArray(2); view.getLocationInWindow(loc)
+        val barLoc = IntArray(2); bar.getLocationInWindow(barLoc)
+        val relLeft = loc[0] - barLoc[0]
+        assertEquals("single chip centered in real measured layout", (laneWidth - chipW) / 2, relLeft)
+        assertEquals(chipW, view.width)
     }
 
     @Test fun emptyResponseClearsAndNewResponseRetiresOldImmediately() {
