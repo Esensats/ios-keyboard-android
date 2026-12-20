@@ -64,9 +64,19 @@ object Packs {
     private fun devFile(path: String): File? =
         System.getProperty("packs.dir")?.let { File(it, path) }?.takeIf { it.isFile }
 
-    /** The file on this phone, or null while it isn't downloaded. */
-    fun file(context: Context, path: String): File? =
-        local(context, path).takeIf { it.isFile && it.length() > 0 } ?: devFile(path)
+    /** The file on this phone, or null while it isn't downloaded. A cached copy that no
+     * longer matches the bundled index (pack updated in a new app version) is removed so
+     * the next download fetches the current pack instead of keeping stale data. */
+    fun file(context: Context, path: String): File? {
+        val f = local(context, path)
+        if (f.isFile && f.length() > 0) {
+            val entry = index(context)[path]
+            if (entry == null || f.length() == entry.size) return f
+            f.delete()
+            return devFile(path)
+        }
+        return devFile(path)
+    }
 
     fun isAvailable(context: Context, path: String): Boolean =
         path !in unavailablePathsForTest &&

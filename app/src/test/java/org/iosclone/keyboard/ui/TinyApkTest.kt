@@ -88,6 +88,19 @@ class TinyApkTest {
         assertNotNull(Packs.file(ctx, "dictionaries/de_words.txt"))
     }
 
+    @Test fun staleLocalPackIsReplacedWhenTheBundledIndexChanges() {
+        // A newer app version ships a changed pack: the old cached file has a different size
+        // than the index entry, so it must be ignored, removed and downloaded again.
+        val f = File(ctx.filesDir, "packs/dictionaries/de_words.txt")
+        f.parentFile!!.mkdirs()
+        f.writeText("an older cached pack")
+        assertNull(Packs.file(ctx, "dictionaries/de_words.txt"))
+        assertFalse("stale local pack removed", f.exists())
+        assertTrue(Packs.downloadNow(ctx, "dictionaries/de_words.txt"))
+        assertNotNull("fresh pack downloaded", Packs.file(ctx, "dictionaries/de_words.txt"))
+        assertEquals(Packs.index(ctx)["dictionaries/de_words.txt"]!!.size, f.length())
+    }
+
     @Test fun switchingLanguage_locksKeyboardWhileDownloading_thenTypes() {
         // Slow "network": hold the download until the test lets it go.
         val gate = java.util.concurrent.CountDownLatch(1)
